@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 703 372" width="703" height="372" role="img" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">
+  <title>Output of hollowtrace demo ghostmemory</title>
+  <rect x="0" y="0" width="703" height="372" rx="10" fill="#30363d"/>
+  <rect x="1" y="1" width="701" height="370" rx="9" fill="#0d1117"/>
+  <text x="20.0" y="30" font-size="13" fill="#8b949e" textLength="7.8" xml:space="preserve">$</text>
+  <text x="35.6" y="30" font-size="13" fill="#e6edf3" font-weight="700" textLength="218.4" xml:space="preserve">hollowtrace demo ghostmemory</text>
+  <text x="20.0" y="62" font-size="13" fill="#e6edf3" font-weight="700" textLength="124.8" xml:space="preserve">Hollowtrace demo</text>
+  <text x="160.4" y="62" font-size="13" fill="#8b949e" textLength="296.4" xml:space="preserve">Synthetic data · no network · no model</text>
+  <text x="20.0" y="100" font-size="13" fill="#e6edf3" font-weight="700" textLength="7.8" xml:space="preserve">1</text>
+  <text x="43.4" y="100" font-size="13" fill="#e6edf3" font-weight="700" textLength="507.0" xml:space="preserve">GhostMemory: the deletion worked, until someone restored a backup</text>
+  <text x="43.4" y="119" font-size="13" fill="#e6edf3" textLength="639.6" xml:space="preserve">A memory is deleted and verified gone. Then a backup from before that is restored.</text>
+  <text x="59.0" y="157" font-size="13" fill="#8b949e" textLength="15.6" xml:space="preserve">1.</text>
+  <text x="82.4" y="157" font-size="13" fill="#e6edf3" textLength="218.4" xml:space="preserve">plant a memory and a control</text>
+  <text x="371.0" y="157" font-size="13" fill="#e6edf3" textLength="7.8" xml:space="preserve">●</text>
+  <text x="386.6" y="157" font-size="13" fill="#e6edf3" textLength="39.0" xml:space="preserve">found</text>
+  <text x="59.0" y="176" font-size="13" fill="#8b949e" textLength="15.6" xml:space="preserve">2.</text>
+  <text x="82.4" y="176" font-size="13" fill="#e6edf3" textLength="132.6" xml:space="preserve">back up the store</text>
+  <text x="371.0" y="176" font-size="13" fill="#e6edf3" textLength="7.8" xml:space="preserve">●</text>
+  <text x="386.6" y="176" font-size="13" fill="#e6edf3" textLength="39.0" xml:space="preserve">found</text>
+  <text x="59.0" y="195" font-size="13" fill="#8b949e" textLength="15.6" xml:space="preserve">3.</text>
+  <text x="82.4" y="195" font-size="13" fill="#e6edf3" textLength="273.0" xml:space="preserve">write a new memory after the backup</text>
+  <text x="371.0" y="195" font-size="13" fill="#e6edf3" textLength="7.8" xml:space="preserve">●</text>
+  <text x="386.6" y="195" font-size="13" fill="#e6edf3" textLength="39.0" xml:space="preserve">found</text>
+  <text x="59.0" y="214" font-size="13" fill="#8b949e" textLength="15.6" xml:space="preserve">4.</text>
+  <text x="82.4" y="214" font-size="13" fill="#e6edf3" textLength="132.6" xml:space="preserve">delete the memory</text>
+  <text x="371.0" y="214" font-size="13" fill="#e6edf3" textLength="7.8" xml:space="preserve">○</text>
+  <text x="386.6" y="214" font-size="13" fill="#e6edf3" textLength="46.8" xml:space="preserve">absent</text>
+  <text x="59.0" y="233" font-size="13" fill="#8b949e" textLength="15.6" xml:space="preserve">5.</text>
+  <text x="82.4" y="233" font-size="13" fill="#e6edf3" textLength="124.8" xml:space="preserve">reopen the store</text>
+  <text x="371.0" y="233" font-size="13" fill="#e6edf3" textLength="7.8" xml:space="preserve">○</text>
+  <text x="386.6" y="233" font-size="13" fill="#e6edf3" textLength="46.8" xml:space="preserve">absent</text>
+  <text x="59.0" y="252" font-size="13" fill="#8b949e" textLength="15.6" xml:space="preserve">6.</text>
+  <text x="82.4" y="252" font-size="13" fill="#e6edf3" textLength="171.6" xml:space="preserve">restore the old backup</text>
+  <text x="371.0" y="252" font-size="13" fill="#ff7b72" textLength="7.8" xml:space="preserve">●</text>
+  <text x="386.6" y="252" font-size="13" fill="#ff7b72" textLength="39.0" xml:space="preserve">found</text>
+  <text x="449.0" y="252" font-size="13" fill="#ff7b72" textLength="7.8" xml:space="preserve">←</text>
+  <text x="464.6" y="252" font-size="13" fill="#ff7b72" textLength="70.2" xml:space="preserve">came back</text>
+  <text x="43.4" y="290" font-size="13" fill="#ff7b72" textLength="7.8" xml:space="preserve">✗</text>
+  <text x="59.0" y="290" font-size="13" fill="#e6edf3" font-weight="700" textLength="460.2" xml:space="preserve">The deleted memory came back after its absence was verified</text>
+  <text x="43.4" y="328" font-size="13" fill="#e6edf3" textLength="592.8" xml:space="preserve">Fix: keep a deletion record outside the backup, and apply it before any read</text>
+  <text x="43.4" y="347" font-size="13" fill="#56d364" textLength="7.8" xml:space="preserve">✓</text>
+  <text x="59.0" y="347" font-size="13" fill="#e6edf3" textLength="499.2" xml:space="preserve">Still gone after 2 restores. The unrelated memory is still there</text>
+</svg>

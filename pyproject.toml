@@ -31,6 +31,7 @@ hollowtrace = "hollowtrace.cli:main"
 
 [project.optional-dependencies]
 dev = [
+    "anthropic>=2.25",
     "build>=1.2",
     "hatchling>=1.27",
     "jsonschema>=4.23",
@@ -56,15 +57,18 @@ include = [
     "/scripts",
     "/validation",
     "/assets",
-    "/*.md",
+    "/CHANGELOG.md",
+    "/CONTRIBUTING.md",
+    "/README.md",
+    "/SECURITY.md",
     "/LICENSE",
     "/pyproject.toml",
 ]
-exclude = ["GOAL.md", ".hollowtrace-work", "__pycache__"]
+exclude = ["__pycache__"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["validation", "validation/cases"]
+pythonpath = ["scripts", "validation", "validation/cases"]
 addopts = "-ra --strict-markers --strict-config"
 xfail_strict = true
 filterwarnings = ["error"]
@@ -79,6 +83,7 @@ disable_error_code = ["type-abstract"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = [".validation"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF", "PT", "PTH", "N", "RET", "ARG", "S"]

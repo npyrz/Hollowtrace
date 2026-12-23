@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import json
 
-import httpx2  # the HTTP client the OpenAI SDK is built on
+import httpx2  # the HTTP library that the OpenAI SDK is built on
 from agent import answer
-from openai import OpenAI
+from openai import DefaultHttpxClient, OpenAI
 
 from hollowtrace import ContextRecorder
 
@@ -37,7 +37,7 @@ def scripted_model(request: httpx2.Request) -> httpx2.Response:
 
 
 def run(recorder: ContextRecorder) -> None:
-    http = httpx2.Client(
+    http = DefaultHttpxClient(
         transport=httpx2.MockTransport(scripted_model),
         event_hooks={"request": [recorder.on_http_request]},  # sees the exact bytes sent
     )
