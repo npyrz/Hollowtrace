@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 280" width="880" height="280" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 -22 924 324" width="924" height="324" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
   <title>Mem0ai 2.0.13: what a query finds after each event</title>
+  <rect x="-21.5" y="-21.5" width="923" height="323" rx="8" fill="#0d1117" stroke="#30363d"/>
   <circle cx="8" cy="11" r="6" fill="#338ced" stroke="#338ced" stroke-width="2"/>
   <text x="21" y="16" font-size="13" fill="#9c9c9c">Retrievable</text>
   <circle cx="112" cy="11" r="6" fill="#0d1117" stroke="#9c9c9c" stroke-width="2"/>
