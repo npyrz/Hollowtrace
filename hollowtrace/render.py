@@ -147,13 +147,22 @@ def _transition(where: Mapping[str, Any]) -> str:
 def _scenarios(report: Report, terminal: Terminal) -> list[str]:
     findings = {item.where["scenario"]: item for item in report.findings}
     problems = {item.where.get("scenario"): item for item in report.errors}
-    blocks = []
-    for scenario in report.details.get("scenarios", ()):
+    scenarios = report.details.get("scenarios", ())
+    width = max((len(scenario["scenario"]) for scenario in scenarios), default=0)
+    blocks: list[str] = []
+    follows_clean = False
+    for scenario in scenarios:
         name = scenario["scenario"]
         found, unsure = findings.get(name), problems.pop(name, None)
         if scenario["outcome"] == "clean":
-            blocks.append(_kept_deleted(scenario, terminal))
+            line = _kept_deleted(scenario, terminal, width)
+            if follows_clean:  # one line each needs no space in between
+                blocks[-1] += f"\n{line}"
+            else:
+                blocks.append(line)
+            follows_clean = True
             continue
+        follows_clean = False
         lines = []
         if found:
             lines.append(
@@ -177,11 +186,13 @@ def _scenarios(report: Report, terminal: Terminal) -> list[str]:
     return blocks + [problem(item, terminal) for item in problems.values()]
 
 
-def _kept_deleted(scenario: Mapping[str, Any], terminal: Terminal) -> str:
+def _kept_deleted(scenario: Mapping[str, Any], terminal: Terminal, width: int) -> str:
     probes = sum("target" in step for step in scenario["timeline"])
-    text = "everything was erased" if scenario["scenario"] == "reset" else "stays deleted"
+    name = scenario["scenario"]
+    text = "everything was erased" if name == "reset" else "stays deleted"
+    padding = " " * (width - len(name))
     return (
-        f"  {terminal.green(terminal.sign('ok'))} {terminal.bold(scenario['scenario'])}  {text}  "
+        f"  {terminal.green(terminal.sign('ok'))} {terminal.bold(name)}{padding}  {text}  "
         f"{terminal.dim(f'{probes} probes')}"
     )
 

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 -22 924 136" width="924" height="136" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title>7 of 7 public cases passed, 39 of 39 reports matched word for word, 3 of 6 losses an outcome check misses, 0 outbound connections</title>
+  <rect x="-21.5" y="-21.5" width="923" height="135" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+  <text x="0" y="50" font-size="34" fill="#191919" font-weight="600">7 of 7</text>
+  <text x="0" y="78" font-size="13" fill="#666666">public cases passed</text>
+  <rect x="220" y="14" width="1" height="72" rx="0" fill="#d9d9d9"/>
+  <text x="236" y="50" font-size="34" fill="#191919" font-weight="600">39 of 39</text>
+  <text x="236" y="78" font-size="13" fill="#666666">reports matched word for word</text>
+  <rect x="440" y="14" width="1" height="72" rx="0" fill="#d9d9d9"/>
+  <text x="456" y="50" font-size="34" fill="#191919" font-weight="600">3 of 6</text>
+  <text x="456" y="78" font-size="13" fill="#666666">losses an outcome check misses</text>
+  <rect x="660" y="14" width="1" height="72" rx="0" fill="#d9d9d9"/>
+  <text x="676" y="50" font-size="34" fill="#191919" font-weight="600">0</text>
+  <text x="676" y="78" font-size="13" fill="#666666">outbound connections</text>
+</svg>

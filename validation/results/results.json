@@ -196,7 +196,28 @@
        "Open": 5
       },
       "wrong_summary": "Canceled: 1, Completed: 91, Open: 5",
-      "correct_summary": "Canceled: 1, Completed: 94, Open: 5"
+      "correct_summary": "Canceled: 1, Completed: 94, Open: 5",
+      "rows_without_status": [
+       12,
+       47,
+       88
+      ],
+      "rows_without_id": [
+       7,
+       63
+      ],
+      "outcomes": [
+       {
+        "lost": "`status` of 3 requests",
+        "judged_by": "Summary",
+        "still_correct": false
+       },
+       {
+        "lost": "`request_id` of 2 requests",
+        "judged_by": "Summary",
+        "still_correct": true
+       }
+      ]
      },
      "environment": {
       "python": "3.11.5",
@@ -501,12 +522,22 @@
       "tasks": 3,
       "tool_results": 12,
       "comparisons": 29,
-      "outcome_still_correct": [
-       "airline",
-       "telecom"
-      ],
-      "outcome_wrong": [
-       "retail"
+      "outcomes": [
+       {
+        "lost": "`cabin` in airline",
+        "judged_by": "Database state",
+        "still_correct": true
+       },
+       {
+        "lost": "`payment_method_id` in retail",
+        "judged_by": "Database state",
+        "still_correct": false
+       },
+       {
+        "lost": "`data_refueling_price_per_gb` in telecom",
+        "judged_by": "Database state",
+        "still_correct": true
+       }
       ]
      },
      "environment": {
@@ -748,7 +779,14 @@
       "tool_results": 17,
       "comparisons": 81,
       "smallest_result": 2,
-      "largest_result": 12690
+      "largest_result": 12690,
+      "outcomes": [
+       {
+        "lost": "a postal code from turn 2",
+        "judged_by": "Task finished",
+        "still_correct": false
+       }
+      ]
      },
      "environment": {
       "python": "3.11.5",
@@ -1964,6 +2002,7 @@
      "numbers": {
       "orders": 100,
       "orders_lost": 41,
+      "last_whole_order": 59,
       "limit_bytes": 2000,
       "errors": {
        "validating_client": "client: no structured result",

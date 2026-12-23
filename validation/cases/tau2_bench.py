@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from agent import Call, Capture, Conversation, Recording, Script, Tools, View, converse
-from harness import Case, fixture, main
+from harness import Case, fixture, hidden_loss, main
 
 from hollowtrace import Report
 
@@ -254,6 +254,7 @@ def run(case: Case) -> None:
     """Replay an airline, a retail and a telecom task, intact and with one field removed."""
     frozen = fixture(FIXTURE)
     results = compared = 0
+    outcomes = []
     for task in TASKS:
         name, recording = task.domain, frozen[task.domain]
         intact = attempt(case, task, recording, broken=False)
@@ -294,6 +295,8 @@ def run(case: Case) -> None:
             lossy.reached_expected_state,
             task.outcome_survives,
         )
+        lost = f"`{lossy.report.findings[0].where['path'].rpartition('.')[2]}` in {name}"
+        outcomes.append(hidden_loss(lost, "Database state", lossy.reached_expected_state))
 
         corrected = attempt(case, task, recording, broken=False)
         case.report(f"{name}: corrected", "corrected", corrected.report, status="clean")
@@ -301,8 +304,7 @@ def run(case: Case) -> None:
         "tasks": len(TASKS),
         "tool_results": results,
         "comparisons": compared,
-        "outcome_still_correct": [t.domain for t in TASKS if t.outcome_survives],
-        "outcome_wrong": [t.domain for t in TASKS if not t.outcome_survives],
+        "outcomes": outcomes,
     }
 
 
