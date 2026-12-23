@@ -164,8 +164,8 @@ def _failed_call_is_no_delivery(case: Case, label: str, report: Report) -> None:
 
 def _cut_text_is_a_loss(case: Case, label: str, report: Report, text: str) -> None:
     # Counted without Hollowtrace: the complete order objects left in the cut text.
-    whole = len(re.findall(r'\{"order_id":\d+,"status":"paid"\}', text))
-    lost = LARGE - whole
+    whole = [int(n) for n in re.findall(r'\{"order_id":(\d+),"status":"paid"\}', text)]
+    lost = LARGE - len(whole)
     case.report(
         f"Above the limit, {label}: check",
         "fault",
@@ -184,7 +184,7 @@ def _cut_text_is_a_loss(case: Case, label: str, report: Report, text: str) -> No
         sorted({f.where["transition"]["first_changed"] for f in report.findings}),
         ["stage response limiter"],
     )
-    case.numbers |= {"orders": LARGE, "orders_lost": lost}
+    case.numbers |= {"orders": LARGE, "orders_lost": lost, "last_whole_order": whole[-1]}
 
 
 def freeze(_: Path, variant: str | None) -> dict[str, Any]:

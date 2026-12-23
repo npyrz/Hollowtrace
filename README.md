@@ -2,4 +2,428 @@
 
 # Hollowtrace
 
-Created in [T3 Code](https://t3.codes).
+**Your tool returned 100 orders. The model saw 40. Nothing raised an error.**
+
+Hollowtrace is a Python test tool for people who maintain AI agents. It finds two failures that
+stay silent:
+
+- **ContextLoss** compares every tool result with the model request that follows it. It names each
+  record and field that your own code dropped, changed or cut off in between.
+- **GhostMemory** deletes a memory through your own store and then looks for it again, after an old
+  backup is restored, a delayed update arrives or a summary was made from it.
+
+Both run in your tests and in CI. The core has no dependencies and needs no account, API key, model
+or network.
+
+## Try it
+
+With Python 3.11 or newer:
+
+```console
+git clone https://github.com/npyrz/hollowtrace
+cd hollowtrace
+python -m hollowtrace demo
+```
+
+The demo takes about a second and uses synthetic data. This is its first half:
+
+<!-- generated: demo-contextloss -->
+<img src="docs/images/demo-contextloss.svg" alt="Terminal output: a query returns 100 orders, a limit keeps 40, and Hollowtrace reports that 60 records, including order 87, never reached the model request.">
+<!-- end -->
+
+The fix is usually one line. Send the whole result, or compute the answer from the whole result:
+
+```python
+content = json.dumps(orders[:40])  # before: orders 41 to 100 are gone, and nobody is told
+content = json.dumps(orders)  # after
+```
+
+## Install
+
+Hollowtrace is not on a package index yet. Install it from source into your project's virtual
+environment:
+
+```console
+python -m pip install "hollowtrace @ git+https://github.com/npyrz/hollowtrace"
+hollowtrace demo
+```
+
+From a clone, `python -m pip install .` does the same.
+
+## ContextLoss: what did my agent drop?
+
+Between a tool and the model there is usually code: a row limit, a field filter, a token budget, a
+history trimmer. When it removes something important, the tool call still succeeds and the model
+still answers.
+
+Give a recorder two things: the raw tool result, and the request body you send. Save this as
+`check_orders.py`:
+
+```python
+# check_orders.py
+import json
+
+from hollowtrace import ContextRecorder
+
+
+def run(recorder: ContextRecorder) -> None:
+    orders = [{"order_id": n, "status": "shipped"} for n in range(1, 101)]
+    recorder.tool_result("call_1", orders, tool="list_orders")  # 1. before anything touches it
+
+    call = {"id": "call_1", "type": "function", "function": {"name": "list_orders"}}
+    messages = [
+        {"role": "assistant", "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": "call_1", "content": json.dumps(orders[:40])},
+    ]
+    recorder.request({"messages": messages})  # 2. the body you are about to send
+```
+
+<!-- generated: contextloss-output -->
+```text
+$ hollowtrace contextloss check_orders.py:run
+ContextLoss  check_orders.py:run
+
+  ✗ 60 of 100 records never reached the model request  missing-record
+    tool    list_orders (call_1)
+    path    $[*]
+    lost    between the tool result and request 1 (record stages to narrow this down)
+    which   positions 40–99 (--show-keys prints order_id)
+    fix     Look between the tool result and the request for a limit, slice or token
+            budget. Send every record, or compute the answer from the full result and
+            send that instead.
+
+  violation  1 violation, 0 errors
+```
+<!-- end -->
+
+The exit code is 1. Send `orders` instead of `orders[:40]` and it is 0.
+
+**With a real SDK** you do not build the request yourself. Attach the recorder to the HTTP client,
+and it sees the exact bytes that the SDK is about to send:
+
+```python
+from openai import DefaultHttpxClient, OpenAI
+
+http = DefaultHttpxClient(event_hooks={"request": [recorder.on_http_request]})
+client = OpenAI(http_client=http)
+```
+
+[`examples/openai_agent`](examples/openai_agent) is a complete check with the OpenAI SDK that runs
+offline. The [integration guide](docs/integration.md) covers Anthropic, async clients, threads,
+other providers and rules for data that you drop on purpose.
+
+What it reports: missing records and fields, changed values and types, additions, JSON that was cut
+in the middle, results that vanished from later requests and results sent under the wrong call ID.
+Empty, `null`, `0`, `false` and absent are five different things. A lost order counts once, however
+many fields it has. Reordering is not a loss.
+
+## GhostMemory: do deleted memories come back?
+
+A user asks your agent to forget something. The delete works. A month later someone restores a
+backup, or an offline device syncs an old write.
+
+<!-- generated: demo-ghostmemory -->
+<img src="docs/images/demo-ghostmemory.svg" alt="Terminal output: a deleted memory is absent, then found again after an old backup is restored. With a deletion record it stays gone.">
+<!-- end -->
+
+Give GhostMemory a class or function that opens your store. It needs `add`, `delete`, `search` and
+`close`. Save this as `check_memory.py`:
+
+```python
+# check_memory.py
+import sqlite3
+
+from hollowtrace import Workspace
+
+
+class Store:
+    def __init__(self, workspace: Workspace) -> None:
+        self.db = sqlite3.connect(workspace.data / "memory.sqlite")  # your backup covers this
+        self.db.execute("CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, text TEXT)")
+
+    def add(self, memory_id: str, text: str) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO memories VALUES (?, ?)", (memory_id, text))
+
+    def delete(self, memory_id: str) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
+
+    def search(self, query: str) -> list[str]:
+        rows = self.db.execute("SELECT text FROM memories WHERE text LIKE ?", (f"%{query}%",))
+        return [text for (text,) in rows]
+
+    def close(self) -> None:
+        self.db.close()
+```
+
+<!-- generated: ghostmemory-output -->
+```text
+$ hollowtrace ghostmemory check_memory.py:Store --scenario backup-restore
+GhostMemory  check_memory.py:Store
+
+  ✗ backup-restore  The deleted memory came back after its absence was verified  memory-revived
+    1. plant a memory and a control         ● found
+    2. back up the store                    ● found
+    3. write a new memory after the backup  ● found
+    4. delete the memory                    ○ absent
+    5. reopen the store                     ○ absent
+    6. restore the old backup               ● found   ← came back
+    found   memory via Store.search
+    fix     Keep a deletion record outside the backup and apply it before restored data
+            can be read.
+
+  violation  1 violation, 0 errors
+```
+<!-- end -->
+
+**The fix** is a deletion record that the backup does not contain, applied before the first read.
+Add this to the same file and check `FixedStore`. It exits with 0:
+
+```python
+# check_memory.py, continued
+class FixedStore(Store):
+    def __init__(self, workspace: Workspace) -> None:
+        super().__init__(workspace)
+        self.deleted = sqlite3.connect(workspace.outside_backup / "deletions.sqlite")
+        self.deleted.execute("CREATE TABLE IF NOT EXISTS deleted (id TEXT PRIMARY KEY)")
+        self.apply_deletions()
+
+    def delete(self, memory_id: str) -> None:
+        with self.deleted:
+            self.deleted.execute("INSERT OR IGNORE INTO deleted VALUES (?)", (memory_id,))
+        self.apply_deletions()
+
+    def apply_deletions(self) -> None:
+        ids = self.deleted.execute("SELECT id FROM deleted").fetchall()
+        with self.db:
+            self.db.executemany("DELETE FROM memories WHERE id = ?", ids)
+
+    def close(self) -> None:
+        super().close()
+        self.deleted.close()
+```
+
+Every claim rests on a read through your `search`, never on a delete that says it worked. If the
+probe does not work, the restore did not happen or an unrelated memory went missing, the run is
+inconclusive and not a pass. The [store guide](docs/memory-stores.md) explains each scenario and how
+to connect Mem0, a vector database or a remote service.
+
+## Tested against seven public cases
+
+The demo is synthetic. So Hollowtrace also runs against public data, public agent benchmarks and two
+bugs that were reported in public. Each case checks intact input, breaks something, and checks again
+after the correction. A report only counts if it matches the expected findings word for word.
+
+<!-- generated: results-image -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/results-dark.svg">
+  <img src="docs/images/results-light.svg" alt="7 of 7 public cases passed, 39 of 39 reports matched word for word, 3 of 6 losses an outcome check misses, 0 outbound connections">
+</picture>
+<!-- end -->
+
+<!-- generated: results-table -->
+| Case | What ran | What Hollowtrace reported | Reports as expected |
+| --- | --- | --- | --- |
+| **Chicago 311 Open Data**<br>ContextLoss, adapted | 100 real service requests. Two runs, each losing one field from a few rows | The status of rows 12, 47 and 88, the ID of rows 7 and 63, and nothing else | ✓ 4 of 4 |
+| **τ²-Bench**<br>ContextLoss, adapted | 3 tasks in the real simulators, 12 tool results. One field lost per task | `cabin`, `payment_method_id` and `data_refueling_price_per_gb`, each in the right call | ✓ 9 of 9 |
+| **Berkeley Function Calling Leaderboard**<br>ContextLoss, adapted | 2 conversations, 9 turns, 17 tool results of 2 to 12,690 characters. One cut in half, one missing later | The right turn, tool and call ID. Repeated calls to the same tool stayed clean | ✓ 6 of 6 |
+| **LongMemEval-V2**<br>GhostMemory, adapted | 8 sessions, 696,407 characters, planted secrets, a SQLite store of ours | The deleted secret never left the summary and came back with the restored backup and the delayed update | ✓ 2 of 2 |
+| **Mem0 with local Qdrant**<br>GhostMemory, native | The real libraries on disk. A backup from before the deletion is restored | The deleted memory came back with the backup | ✓ 2 of 2 |
+| **FastMCP issue #3717**<br>ContextLoss, native reproduction | The real server, limiter and client, before and after the fix. 100 orders, 2,000 bytes allowed | Before: a failed call, never a delivery. After: 41 orders and two fields missing from the cut text | ✓ 12 of 12 |
+| **Mem0 issue #6411**<br>GhostMemory, native reproduction | The real library before and after the fix. `Memory.reset()` while a database file is open | Before: 2 of 2 memories still found. After: none | ✓ 4 of 4 |
+<!-- end -->
+
+<!-- generated: results-origin -->
+Recorded on 2026-12-23 with Hollowtrace 0.1.0 on Windows 11 (build 26300).
+<!-- end -->
+"Native" means that the real library ran and nothing was injected into it. "Adapted" means public
+data or simulators with a scripted agent and a fault that we put in. **These are tests of
+Hollowtrace, not benchmark scores,** and they do not say how often real agents have these problems.
+Every step is in [the full results](validation/results/RESULTS.md), and
+[you can run them yourself](validation/README.md).
+
+### What never reached the model
+
+One square is one record, in the order the tool returned it.
+
+<!-- generated: lost-records -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/lost-records-dark.svg">
+  <img src="docs/images/lost-records-light.svg" alt="Demo, a row limit: 60 of 100 orders lost. The answer was wrong. Chicago 311, a dropped status: 3 of 100 statuses lost. The summary was wrong. Chicago 311, a dropped id: 2 of 100 IDs lost. The summary was still right. FastMCP 3.2.1, a limit of 2,000 bytes: 41 of 100 orders lost. The call reported success.">
+</picture>
+<!-- end -->
+
+### Why checking the outcome is not enough
+
+<!-- generated: outcomes -->
+In 6 runs with missing data we also checked the agent's final result. In 3 of them it was still correct. Such a loss waits for the question that needs it. Hollowtrace reported all 6.
+
+| Case | Lost on the way | Outcome judged by | Outcome |
+| --- | --- | --- | --- |
+| Chicago 311 Open Data | `status` of 3 requests | Summary | wrong |
+| Chicago 311 Open Data | `request_id` of 2 requests | Summary | **still correct** |
+| τ²-Bench | `cabin` in airline | Database state | **still correct** |
+| τ²-Bench | `payment_method_id` in retail | Database state | wrong |
+| τ²-Bench | `data_refueling_price_per_gb` in telecom | Database state | **still correct** |
+| Berkeley Function Calling Leaderboard | a postal code from turn 2 | Task finished | wrong |
+<!-- end -->
+
+### A deleted memory in Mem0, before and after a restore
+
+This is Mem0 with a local Qdrant database on disk. Restoring backups is up to the application, so
+this is not a bug in Mem0. It is what happens when nobody applies the deletions again.
+
+<!-- generated: mem0-timeline -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mem0-timeline-dark.svg">
+  <img src="docs/images/mem0-timeline-light.svg" alt="The deleted memory is absent after 'delete the memory' and found again after 'restore the old backup'. With deletion records it stays absent, also after a second restore. The unrelated memory is found every time.">
+</picture>
+<!-- end -->
+
+LongMemEval-V2 sessions, with a small store of ours, show all three ways a deletion can fail:
+
+<!-- generated: longmemeval -->
+| Scenario | Deletions ignored | Deletions honored | Unrelated memory |
+| --- | --- | --- | --- |
+| A summary was made from the memory | ✗ never left | ✓ stays deleted | ✓ kept |
+| An old backup is restored | ✗ came back | ✓ stays deleted | ✓ kept |
+| An old update arrives late | ✗ came back | ✓ stays deleted | ✓ kept |
+<!-- end -->
+
+### Two reported bugs, before and after their fixes
+
+[Mem0 #6411](https://github.com/mem0ai/mem0/issues/6411): `Memory.reset()` could report success
+while an open file kept the vector store alive. The history looked empty, but search still found
+everything. This reproduced natively on Windows. On Linux it only appears in our simulation of the
+locked file, which the results list separately.
+
+<!-- generated: mem0-reset -->
+| Version | Moment | Entries in Mem0's history | Memories a search still finds |
+| --- | --- | --- | --- |
+| mem0ai 2.0.12 | After `reset()` | 0 | 2 of 2 |
+| mem0ai 2.0.12 | After reopening | 0 | 2 of 2 |
+| mem0ai 2.0.13 | After `reset()` | 0 | 0 of 2 |
+| mem0ai 2.0.13 | After reopening | 0 | 0 of 2 |
+<!-- end -->
+
+[FastMCP #3717](https://github.com/PrefectHQ/fastmcp/issues/3717): the response limiter cut large
+results and dropped their structured part, so the call failed. The fixed version returns the cut
+text. A client that checks the output schema still rejects it. One that does not gets broken JSON
+from a call that reports success.
+
+<!-- generated: fastmcp -->
+| Version | Client checks the output schema | Result | Hollowtrace |
+| --- | --- | --- | --- |
+| fastmcp 3.2.0 | Validates | Error from the server | ? failed call, nothing delivered |
+| fastmcp 3.2.0 | Does not | Error from the server | ? failed call, nothing delivered |
+| fastmcp 3.2.1 | Validates | Error from the client's own validation | ? failed call, nothing delivered |
+| fastmcp 3.2.1 | Does not | Accepts the cut text | ✗ 41 orders missing |
+<!-- end -->
+
+## Run it in CI
+
+A check exits with **0** if everything is clean, **1** if it confirmed a violation and **2** if the
+input was invalid or the run could not finish. A regression fails the job:
+
+```yaml
+- run: python -m pip install "hollowtrace @ git+https://github.com/npyrz/hollowtrace"
+- run: hollowtrace contextloss check_orders.py:run
+- run: hollowtrace ghostmemory check_memory.py:FixedStore --scenario backup-restore
+```
+
+[`examples/ci/hollowtrace.yml`](examples/ci/hollowtrace.yml) is a complete GitHub Actions workflow.
+`--json` prints a [versioned report](docs/reports.md). In pytest, call the same checks directly:
+
+```python
+# test_agent.py
+from check_memory import FixedStore
+from check_orders import run
+
+from hollowtrace import ContextRecorder, check_memory
+
+
+def test_every_order_reaches_the_model() -> None:
+    recorder = ContextRecorder()
+    run(recorder)
+    recorder.check().require_clean()
+
+
+def test_deleted_memories_stay_deleted() -> None:
+    check_memory(FixedStore, scenarios=["backup-restore"]).require_clean()
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+    tool["Tool"] -->|raw result| code["Your code<br>limits, filters, history"]
+    code --> sdk["Model SDK"] -->|request body| api["Model API"]
+    tool -.->|snapshot 1| check{{"ContextLoss<br>compares by call ID"}}
+    sdk -.->|snapshot 2| check
+```
+
+ContextLoss copies the tool result as JSON before your code can change it, and reads the request
+that leaves. It pairs the two by conversation and tool-call ID, so parallel calls cannot get mixed
+up. Record optional stages in between, and the report names the first one that lost something.
+
+GhostMemory creates a new temporary directory for each scenario. It plants one memory to delete and
+one to keep, each with a random marker, and also searches for a marker that it never stored. It takes
+a real backup, deletes, reopens the store and probes again after every event.
+
+## What it cannot tell you
+
+- ContextLoss sees what your application sends. It does not see what a provider does with it, or
+  what the model pays attention to.
+- It compares structure. It cannot judge whether a summary still means the same, and says so when a
+  structured result was replaced by text.
+- A loss is a difference, not always a mistake. If you drop a field on purpose, allow it with a
+  reason. It then stays visible as allowed.
+- GhostMemory looks for exact markers through the search you connect. It cannot find a paraphrase, a
+  copy that search does not reach, or anything learned by a model. A clean run is not proof of
+  erasure and not a compliance certificate.
+- GhostMemory only writes and deletes inside directories that it created for the run. What your
+  adapter opens is up to you. Use the workspace it is given, never a database with real data.
+- Version 0.1 is tested on Windows and Linux. macOS is untested.
+
+## Privacy
+
+Everything stays on your machine. There is no telemetry. Reports, errors and logs name fields,
+counts and positions, never values. `--show-keys` adds record keys such as order numbers. Traces are
+kept in memory, and saving one needs `include_raw_values=True`, because it contains your prompts and
+tool results. [What a report reveals](docs/privacy.md) lists the metadata that stays visible.
+
+## Background
+
+- [Context Is a Pipeline, Not a Window](https://arxiv.org/abs/2610.36114) measured one tool-using
+  agent. 3,827 of its 11,189 tool results were cut before the model saw them, and every cut one
+  became broken JSON. [This walkthrough](https://www.glassflow.ai/blog/why-ai-agents-give-wrong-answers-when-every-tool-call-succeeds)
+  explains the same class of failure.
+- [AfterDeleteBench](https://arxiv.org/abs/2610.31366) tested five models with synthetic secrets.
+  After the source was deleted, one direct question still recovered 55 to 75% of them from
+  controlled summaries.
+- An individual [Internet-Draft](https://datatracker.ietf.org/doc/html/draft-das-agent-memory-erasure-minimization-00)
+  describes why a restored backup needs separate non-revival state. It is not an IETF standard.
+- [ForgetSafe](https://pypi.org/project/forgetsafe/) performs deletion across derived memories.
+  Hollowtrace only tests whether deletion holds, in whatever store you use.
+
+These numbers belong to their authors and the systems they tested.
+
+## Documentation
+
+| | |
+| --- | --- |
+| [Integration guide](docs/integration.md) | Connect ContextLoss to an SDK, allow intended changes, find the stage that lost data |
+| [Store guide](docs/memory-stores.md) | Connect GhostMemory to a store, all scenarios, common mistakes |
+| [Reports](docs/reports.md) | JSON format, exit codes and every finding code |
+| [Privacy](docs/privacy.md) | What stays visible in a report |
+| [Examples](examples/README.md) | Complete checks that you can break and fix |
+| [Validation](validation/README.md) | Run the seven public cases |
+
+## Contributing
+
+A good first contribution is [an adapter for a memory store you use](docs/memory-stores.md#contribute-an-adapter).
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the one command that runs every check. Please
+report security problems [privately](SECURITY.md).
+
+[MIT license](LICENSE). Changes are in the [changelog](CHANGELOG.md).

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from agent import Call, Capture, Conversation, Recording, Script, Tools, View, converse
-from harness import Case, fixture, main
+from harness import Case, fixture, hidden_loss, main
 
 from hollowtrace import Report
 
@@ -225,12 +225,8 @@ def run(case: Case) -> None:
         _statuses(report, except_for="call_3"),
         ["intact"],
     )
-    case.equal(
-        "trip: the agent could not finish",
-        "observation",
-        any(action["tool"] == "estimate_distance" for action in talk.actions),
-        False,
-    )
+    finished = any(action["tool"] == "estimate_distance" for action in talk.actions)
+    case.equal("trip: the agent could not finish", "observation", finished, False)
 
     for name, task_id in (("files", FILES), ("trip", TRIP)):
         talk, _ = play(task_id)
@@ -242,6 +238,7 @@ def run(case: Case) -> None:
         "comparisons": compared,
         "smallest_result": min(sizes),
         "largest_result": max(sizes),
+        "outcomes": [hidden_loss("a postal code from turn 2", "Task finished", finished)],
     }
 
 
