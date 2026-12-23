@@ -1,5 +1,6 @@
 # Local run notes and raw downloads, never released
 .hollowtrace-work/
+.validation/
 
 # Raw traces are opt-in and must stay local
 *.trace.jsonl

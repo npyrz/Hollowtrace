@@ -1,0 +1,138 @@
+{
+  "sources": {
+    "chicago-311": {
+      "what": "Request type and status of 100 service requests created on 2025-06-02, in service request number order",
+      "repository": "https://data.cityofchicago.org/Service-Requests/311-Service-Requests/v6vf-nfxy",
+      "revision": "selected 2026-12-23",
+      "license": "City of Chicago Data Terms of Use",
+      "terms": "https://www.chicago.gov/city/en/narr/foia/data_disclaimer.html",
+      "download": "https://data.cityofchicago.org/resource/v6vf-nfxy.json",
+      "query": "SELECT sr_type, status WHERE created_date between '2025-06-02T00:00:00' and '2025-06-02T23:59:59' ORDER BY sr_number LIMIT 100",
+      "disclaimer": "This site provides applications using data that has been modified for use from its original source, www.cityofchicago.org, the official website of the City of Chicago. The City of Chicago makes no claims as to the content, accuracy, timeliness, or completeness of any of the data provided at this site. The data provided at this site is subject to change at any time. It is understood that the data provided at this site is being used at one's own risk."
+    },
+    "tau2-bench": {
+      "what": "Airline, retail and telecom simulators with their databases and tasks",
+      "repository": "https://github.com/sierra-research/tau2-bench",
+      "revision": "9daa383b5fe51615248e320759c86a9e100ba5fa",
+      "license": "MIT",
+      "download": "https://raw.githubusercontent.com/sierra-research/tau2-bench/{revision}/{path}",
+      "files": {
+        "LICENSE": "e67c5aa0074dfcaefd3c3a1aedb94cb539234aecd15d5a972574e3200e6252fe",
+        "data/tau2/domains/airline/db.json": "1af9fea6e03ca7ca15a22bb3fcaf3e351393e3fc9070b6777947da8996f7531b",
+        "data/tau2/domains/airline/tasks.json": "ccd8ba737b4cc371415af70151187788f728d6108d0916e73bb4317b40542052",
+        "data/tau2/domains/retail/db.json": "413a65160adbdb5fde0ffc0015c49b6d70250b10c18128de169b597af7766765",
+        "data/tau2/domains/retail/tasks.json": "8e03ebce7901bd6218e7a7dc3105faa9324091a68058f7fe61c65262868812e8",
+        "data/tau2/domains/telecom/db.toml": "562d647ef9d7df8df91eafd8ee76036e707c8f9e32aaedc4a7fde06975aea2c0",
+        "data/tau2/domains/telecom/tasks_small.json": "c8ea6f75adc18a8ad363974292cbd26b6e8b0e348ec87d265a4188e0088a8f24",
+        "src/tau2/domains/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "src/tau2/domains/airline/__init__.py": "48747a78fd49944aaef6f540269b5b77e558b8b996cb0f7210b80317769bc032",
+        "src/tau2/domains/airline/data_model.py": "a8083e2f590e4b9b66a65d7cd50b7a0247e4fa33d6961aaeb02e4d92488b3cff",
+        "src/tau2/domains/airline/region.py": "4873ec3eb9ec693d3a16ab7addc0408905914abf5c13fb8941dfc0ee43bc2e4d",
+        "src/tau2/domains/airline/tools.py": "6ec01c8c362ab0242eff658fc79547cf9519b93422ab113b6930cb627d202779",
+        "src/tau2/domains/airline/utils.py": "9da26327af3d7fa94e05d48869d8b06cd8110313fc24d308993a750106b11f06",
+        "src/tau2/domains/retail/__init__.py": "48747a78fd49944aaef6f540269b5b77e558b8b996cb0f7210b80317769bc032",
+        "src/tau2/domains/retail/data_model.py": "f5ad09590953855cc49d2ab2ad5c0594be408cae74d1500fb278e5a6bf2c50d6",
+        "src/tau2/domains/retail/tools.py": "d0a9afdd44dbb1e7b1b4d19e0acf8ba9e3c99db78f775383a4b63fe5b0ccf52a",
+        "src/tau2/domains/retail/utils.py": "a385b085b63d0e5921c15f7e2201b00df1d984990f4dbb7b24a867e3bf7cb648",
+        "src/tau2/domains/telecom/__init__.py": "48747a78fd49944aaef6f540269b5b77e558b8b996cb0f7210b80317769bc032",
+        "src/tau2/domains/telecom/data_model.py": "f868cbbd344cadf6c376f21976edfa38b8cfe199922748e31eee666f791a0628",
+        "src/tau2/domains/telecom/region.py": "7dc83c419cb3518c0f83987b2cbb7c56cfb9127f5b42c0e7a7706ee826309b60",
+        "src/tau2/domains/telecom/tools.py": "d9d080a61b99a47523c838fe8036451ff7dfbd285946b3e87554e1033cbac44a",
+        "src/tau2/domains/telecom/utils.py": "9195707fca3d96b41d78de661bd2408cfaab75793769c9a739a7521b690fc6dd",
+        "src/tau2/environment/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "src/tau2/environment/db.py": "49e12f900a8aabe62d6137a9baa1e7d471f9b3e516cf7c85fb61ecde8a65154c",
+        "src/tau2/environment/regional.py": "58a10060efe1d400d33ae98f49bf3a9d5b4e14509cb36a73b6872ccb7a4591aa",
+        "src/tau2/environment/tool.py": "6dd74021ba95a6f8dfa0971546b768b90e15b212f8f9051156ae6bcdd24b77d3",
+        "src/tau2/environment/toolkit.py": "3e897891e8878c3399aec72e42eb0eb5546642420c0c902b225421fc936b924a",
+        "src/tau2/utils/__init__.py": "e255aeff0258cf0042f57283c5375cd78b034509b886ba827cd927a2a6d27c6a",
+        "src/tau2/utils/io_utils.py": "ce66fb275b9bbf09a17be2cb2092bf2e696ab07655bf7571fe53ba8db4ed3015",
+        "src/tau2/utils/pydantic_utils.py": "618dfc39b619bb0f623151682962ddc52bf2ea70bc2562dded884f118c84b78a",
+        "src/tau2/utils/text_match.py": "7580b760a4dd88d986e720f45df33b0fc1fafaa44a780d41ce0b6e108f38065a",
+        "src/tau2/utils/utils.py": "68cb14fe08e7dda6fdecd40acaccbd95849b0286b1e1ea45eeaf63637b59859a"
+      }
+    },
+    "bfcl": {
+      "what": "Multi-turn, long-context tasks with their reference calls and tool simulators",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8",
+      "license": "Apache-2.0",
+      "download": "https://raw.githubusercontent.com/ShishirPatil/gorilla/{revision}/{path}",
+      "files": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "berkeley-function-call-leaderboard/bfcl_eval/data/BFCL_v4_multi_turn_long_context.json": "78c3268c5cc8e97c0f4ec6c811b3b9a2bba14323b1830b7a874b06d822749324",
+        "berkeley-function-call-leaderboard/bfcl_eval/data/possible_answer/BFCL_v4_multi_turn_long_context.json": "e82aa0e839c39d23c64a05834f7ae024d7c9738ec21738ecee78dc876e3d0d18",
+        "berkeley-function-call-leaderboard/bfcl_eval/eval_checker/multi_turn_eval/func_source_code/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "berkeley-function-call-leaderboard/bfcl_eval/eval_checker/multi_turn_eval/func_source_code/gorilla_file_system.py": "84173750930b09aaa31b90547c9bd79ce75714682608b35e78a9c1ea259faf2b",
+        "berkeley-function-call-leaderboard/bfcl_eval/eval_checker/multi_turn_eval/func_source_code/long_context.py": "5c9a5710115609c779e5b2ccb43f6ad58271ed96f2ea7a797edb0d65c385aa38",
+        "berkeley-function-call-leaderboard/bfcl_eval/eval_checker/multi_turn_eval/func_source_code/message_api.py": "cf72af1635654147af17df1891a7fb354549e78a61930139f741a31f4be21121",
+        "berkeley-function-call-leaderboard/bfcl_eval/eval_checker/multi_turn_eval/func_source_code/vehicle_control.py": "f5f7a2f28968728927a98ae12ec68a32d70781cfb74c2d7b14801772362b12d1"
+      }
+    },
+    "longmemeval-v2": {
+      "what": "Questions, haystack index and one byte range of the trajectories",
+      "repository": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2",
+      "revision": "f152293e235517d504809563c833d7190b8c713b",
+      "license": "Apache-2.0",
+      "download": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/{revision}/{path}",
+      "files": {
+        "LICENSE": "d547f7673579465fcecc8f257fcdb410f51c82fd784a10b1587e83036f9c29e1",
+        "haystacks/lme_v2_small.json": "9b5301defb23a088a5f06e45ff8d5f35e569d78305a66d492046a9fff9b46593",
+        "questions.jsonl": "0a3ae5ebea938c24d7800e1e0b0828e08ae1646f939a53853b2b8cdc08e292b7"
+      },
+      "ranges": {
+        "trajectories.jsonl": {
+          "first": 52213186,
+          "last": 58232830,
+          "sha256": "ae09a1d8b0cd4e3f8beb7aaff063410e79dc66087017c5a58bf39d84c900cb6e"
+        }
+      }
+    },
+    "longmemeval-v2-code": {
+      "what": "The answer matcher",
+      "repository": "https://github.com/xiaowu0162/LongMemEval-V2",
+      "revision": "2cc8c540bdb87fe6761629b585e727e1c4704520",
+      "license": "Apache-2.0",
+      "download": "https://raw.githubusercontent.com/xiaowu0162/LongMemEval-V2/{revision}/{path}",
+      "files": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "evaluation/qa_eval_metrics.py": "f8ba659e237c4282a07a92538090ea500ce8483820b390b1d19af187c01417ac"
+      }
+    }
+  },
+  "environments": {
+    "benchmarks": {
+      "requirements": "benchmarks.txt"
+    },
+    "mem0-affected": {
+      "requirements": "mem0.txt",
+      "packages": [
+        "mem0ai==2.0.12"
+      ]
+    },
+    "mem0-patched": {
+      "requirements": "mem0.txt",
+      "packages": [
+        "mem0ai==2.0.13"
+      ]
+    },
+    "fastmcp-affected": {
+      "requirements": "fastmcp.txt",
+      "packages": [
+        "fastmcp==3.2.0"
+      ]
+    },
+    "fastmcp-patched": {
+      "requirements": "fastmcp.txt",
+      "packages": [
+        "fastmcp==3.2.1"
+      ]
+    }
+  },
+  "fixtures": {
+    "bfcl.json": "a10031aed2bcc593e5dc3ac872b0b5a3f625b2a4421ee105770a645405d18181",
+    "chicago_311.json": "3e06ac5fa222a2d4514b0f2787b7d0448acaba0f94efa357568b901119907ffa",
+    "fastmcp_3717.json": "86c3969f8266532c20c732eecd00f68f84475787a9a2b3cda780785c8a9302dd",
+    "longmemeval_v2.json": "9cffb435429870c0072c17b3169adffdf77a98712eb826c4c70b70a560876215",
+    "tau2_bench.json": "3e49a1dcd4c966b30de5adb460d00a3c81b296b8381ae612e864026444bd6a37"
+  }
+}

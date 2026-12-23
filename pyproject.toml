@@ -64,6 +64,7 @@ exclude = ["GOAL.md", ".hollowtrace-work", "__pycache__"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["validation", "validation/cases"]
 addopts = "-ra --strict-markers --strict-config"
 xfail_strict = true
 filterwarnings = ["error"]
