@@ -1,0 +1,297 @@
+"""Every sentence ContextLoss can say, in one place.
+
+Messages name fields, counts and positions. They never quote a value from your data.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from hollowtrace.contextloss.diff import Difference
+from hollowtrace.report import Finding, Instance, Note, Problem, plural
+
+
+@dataclass(frozen=True, slots=True)
+class _Loss:
+    """One group of equal differences, with the phrases most messages need."""
+
+    sample: Difference
+    count: int
+    where: Mapping[str, Any]
+
+    @property
+    def spread(self) -> str:
+        return f" in {self.count} places" if self.count > 1 else ""
+
+    @property
+    def place(self) -> str:
+        """Where to look, without guessing when only the endpoints were observed."""
+        step = self.where["transition"]
+        if step["stages_observed"] == 0 and step["last_intact"] == "tool result":
+            return "between the tool result and the request"
+        if step["last_intact"].startswith("request"):
+            return f"where history is rebuilt after {step['last_intact']}"
+        return f"in the step that produces {step['first_changed']}"
+
+
+def loss(
+    sample: Difference, count: int, where: Mapping[str, Any], instances: tuple[Instance, ...]
+) -> Finding:
+    """Build the finding for a group of equal differences."""
+    message, fix = _DESCRIPTIONS[sample.code](_Loss(sample, count, where))
+    return Finding(sample.code, message, fix, count, where, instances)
+
+
+def _missing_record(it: _Loss) -> tuple[str, str]:
+    return (
+        f"{it.count} of {plural(it.sample.total or it.count, 'record')} never reached the "
+        "model request",
+        f"Look {it.place} for a limit, slice or token budget. Send every record, or compute "
+        "the answer from the full result and send that instead.",
+    )
+
+
+def _missing_field(it: _Loss) -> tuple[str, str]:
+    return (
+        f"A field the tool returned is missing from the request{it.spread}",
+        f"Look {it.place} for a field list or schema that leaves it out. If that is intended, "
+        "add an allow rule for this path.",
+    )
+
+
+def _missing_result(it: _Loss) -> tuple[str, str]:
+    return (
+        "The whole tool result is missing from the request",
+        f"Look {it.place} for the message list being filtered or trimmed. Keep a tool result "
+        "for as long as its call is in the history.",
+    )
+
+
+def _changed_value(it: _Loss) -> tuple[str, str]:
+    after = it.sample.after or ""
+    became = f" (now an {after})" if after.startswith("empty") else ""
+    return (
+        f"A value differs from what the tool returned{it.spread}{became}",
+        f"Look {it.place} for rounding, formatting or redaction. For an intended redaction, "
+        "allow this path with its exact replacement.",
+    )
+
+
+def _changed_type(it: _Loss) -> tuple[str, str]:
+    return (
+        f"A value changed type from {it.sample.before} to {it.sample.after}{it.spread}",
+        f"Look {it.place} for a conversion such as str(), a default value or a serializer "
+        "that rewrites types.",
+    )
+
+
+def _unexpected_record(it: _Loss) -> tuple[str, str]:
+    return (
+        f"The request carries {plural(it.count, 'record')} the tool never returned",
+        f"Look {it.place} for merged, cached or duplicated results.",
+    )
+
+
+def _unexpected_field(it: _Loss) -> tuple[str, str]:
+    return (
+        f"The request carries a field the tool never returned{it.spread}",
+        f"Look {it.place} for a wrapper or enrichment step. If it is intended, add an allow "
+        "rule for this path.",
+    )
+
+
+def _broken_json(it: _Loss) -> tuple[str, str]:
+    return (
+        f"The tool output in the request is broken JSON. It {it.sample.after}",
+        f"Look {it.place} for text being cut by length. Shorten the data before serializing "
+        "it, never the JSON string itself.",
+    )
+
+
+def _replaced_by_text(_: _Loss) -> tuple[str, str]:
+    return (
+        "The structured result was replaced by text",
+        "Hollowtrace compares structure and does not judge summaries. Send the structured "
+        "result, or record the text itself as the tool result if that is the contract.",
+    )
+
+
+def _cut_off_text(it: _Loss) -> tuple[str, str]:
+    return (
+        f"The text result was cut from {it.sample.before} to {it.sample.after}",
+        f"Look {it.place} for a length limit. If you must shorten text, say so in the message "
+        "so the model knows.",
+    )
+
+
+def _wrong_result(it: _Loss) -> tuple[str, str]:
+    return (
+        f"The request sends the result of {it.sample.after} under this call",
+        "Pair results with calls by tool-call ID, not by list position or completion order.",
+    )
+
+
+_DESCRIPTIONS: dict[str, Callable[[_Loss], tuple[str, str]]] = {
+    "missing-record": _missing_record,
+    "missing-field": _missing_field,
+    "missing-result": _missing_result,
+    "changed-value": _changed_value,
+    "changed-type": _changed_type,
+    "unexpected-record": _unexpected_record,
+    "unexpected-field": _unexpected_field,
+    "broken-json": _broken_json,
+    "replaced-by-text": _replaced_by_text,
+    "cut-off-text": _cut_off_text,
+    "wrong-result": _wrong_result,
+}
+FINDING_CODES = tuple(_DESCRIPTIONS)
+
+
+def nothing_compared() -> Problem:
+    return Problem(
+        "nothing-compared",
+        "No tool result was compared with a request",
+        "Record at least one tool result and the model request that follows it.",
+    )
+
+
+def not_delivered(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "not-delivered",
+        "No model request was captured after this tool result",
+        "Attach the recorder to the client that sends the next request, and use the same "
+        "trace ID for both.",
+        where,
+    )
+
+
+def call_failed(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "call-failed",
+        "The tool returned a result, but the call ended in an error before any delivery",
+        "Fix the error between the tool and your application, then run the check again.",
+        where,
+    )
+
+
+def unavailable(where: Mapping[str, Any], what: str, reason: str | None) -> Problem:
+    detail = f": {reason}" if reason else ""
+    return Problem(
+        "capture-unavailable",
+        f"The {what} could not be captured{detail}",
+        "Record the complete value. For custom types, pass to_json= to ContextRecorder.",
+        where,
+    )
+
+
+def unrecognized_request(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "unrecognized-request",
+        "The request body is not a format Hollowtrace can read",
+        'Record {"tool_outputs": [{"call_id": ..., "content": ...}]} for other providers.',
+        where,
+    )
+
+
+def unlabelled_outputs(where: Mapping[str, Any], count: int) -> Problem:
+    return Problem(
+        "unlabelled-output",
+        f"The request has {plural(count, 'tool output')} without a tool-call ID",
+        "Send the tool-call ID with every tool output so results can be told apart.",
+        where,
+    )
+
+
+def uncaptured(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "uncaptured-result",
+        "The request has a tool output whose raw result was never recorded",
+        "Record every tool result, or pass --ignore-uncaptured to check only recorded ones.",
+        where,
+    )
+
+
+def repeated_call_id(where: Mapping[str, Any], count: int) -> Problem:
+    return Problem(
+        "ambiguous-call",
+        f"{count} tool results were recorded under the same trace and call ID",
+        "Use one trace ID per conversation, or make call IDs unique within a trace.",
+        where,
+    )
+
+
+def repeated_output(where: Mapping[str, Any], count: int) -> Problem:
+    return Problem(
+        "ambiguous-call",
+        f"The request has {count} tool outputs with the same call ID",
+        "Send exactly one tool output per call.",
+        where,
+    )
+
+
+def ambiguous_records(
+    where: Mapping[str, Any], before: int, after: int, key: Sequence[str] | None
+) -> Problem:
+    path = str(where["path"]).removeprefix("$.").removesuffix("[*]") or "$"
+    fix = (
+        f"Records share the same {' + '.join(key)}, or lost it on the way. Choose a key that "
+        "is unique and survives."
+        if key
+        else f"Name a stable key, for example --key {path}=id."
+    )
+    return Problem(
+        "ambiguous-records",
+        f"{plural(before, 'record')} from the tool and {after} in the request differ and "
+        "cannot be paired",
+        fix,
+        where,
+    )
+
+
+def uncaptured_note(where: Mapping[str, Any]) -> Note:
+    return Note("uncaptured-result", "Skipped a tool output with no recorded result", where)
+
+
+def trimmed(where: Mapping[str, Any]) -> Note:
+    return Note(
+        "history-trimmed",
+        "A later request dropped this call together with its result. Use --history all to "
+        "treat that as a loss",
+        where,
+    )
+
+
+def reordered(where: Mapping[str, Any]) -> Note:
+    return Note("reordered", "Records arrived in a different order, with nothing lost by it", where)
+
+
+def duplicate_keys(where: Mapping[str, Any]) -> Note:
+    return Note("duplicate-keys", "Some records share the same key and were paired by value", where)
+
+
+def paired_by_position(where: Mapping[str, Any]) -> Note:
+    return Note(
+        "paired-by-position",
+        "Records have no usable key, so changed ones were paired by position",
+        where,
+    )
+
+
+def wrapped(where: Mapping[str, Any]) -> Note:
+    return Note("wrapped-json", "The JSON result is embedded in other text", where)
+
+
+def python_repr(where: Mapping[str, Any]) -> Note:
+    return Note(
+        "python-repr", "The result was sent as a Python repr instead of JSON. Use json.dumps", where
+    )
+
+
+def other_media(where: Mapping[str, Any]) -> Note:
+    return Note("other-media", "Non-text parts of the tool output were not compared", where)
+
+
+def unused_rule(rule: str) -> Note:
+    return Note("unused-rule", f"The rule {rule} matched nothing", {"rule": rule})
