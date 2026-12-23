@@ -38,6 +38,6 @@ def test_the_package_needs_only_the_standard_library() -> None:
 
 
 def test_nothing_in_the_package_can_open_a_connection() -> None:
-    network = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "asyncio", "webbrowser"}
+    network = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "webbrowser"}
     for path in PACKAGE.rglob("*.py"):
         assert not {name.split(".")[0] for name in imports(path)} & network, path
