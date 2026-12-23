@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from typing import Any
 
 from hollowtrace import ContextPolicy, ContextRecorder
@@ -11,7 +12,7 @@ from hollowtrace import ContextPolicy, ContextRecorder
 
 def query_orders() -> dict[str, Any]:
     """Return 100 orders from a real local query. Only order 87 needs review."""
-    with sqlite3.connect(":memory:") as db:
+    with closing(sqlite3.connect(":memory:")) as db:
         db.execute("CREATE TABLE orders (order_id INTEGER, total REAL, needs_review INTEGER)")
         db.executemany(
             "INSERT INTO orders VALUES (?, ?, ?)",
