@@ -215,6 +215,8 @@ def _check_call(
 
     errors_before = len(out.errors)
     compared: list[int] = []
+    # A conversation sends the same text again with every request. Compare it once.
+    known: dict[tuple[str, ...], tuple[list[Difference], Comparison, Decoded | None]] = {}
     delivered = False
     for request in later:
         if request.view is None:
@@ -226,9 +228,10 @@ def _check_call(
             )
             continue
         if outputs:
-            differences, comparison, form = _differences(
-                call, None, outputs[0].parts, policy, siblings
-            )
+            sent = outputs[0].parts
+            if sent not in known:
+                known[sent] = _differences(call, None, sent, policy, siblings)
+            differences, comparison, form = known[sent]
             delivered = True
             _explain(call, request, outputs[0], comparison, form, out)
         elif _may_be_absent(call, request.view, delivered, policy):

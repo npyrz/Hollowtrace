@@ -1001,7 +1001,8 @@
       }
      ],
      "numbers": {
-      "sessions": 8,
+      "real_sessions": 6,
+      "copies_with_secrets": 2,
       "states": 62,
       "characters": 696407,
       "broken": {

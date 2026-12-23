@@ -16,6 +16,8 @@ that data can show up.
 ## Always visible
 
 - Names of tools, stages, stores and fields, and the labels in `Hit(text, source)`
+- Object keys that read like a field name. If your data uses people's names as object keys, `Anna`
+  looks like any other field and is printed
 - Trace IDs and tool-call IDs, exactly as you or the SDK chose them. Do not put a customer's name in
   a trace ID
 - Counts, positions, lengths and types

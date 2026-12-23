@@ -26,6 +26,11 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Repository = "https://github.com/npyrz/hollowtrace"
+Issues = "https://github.com/npyrz/hollowtrace/issues"
+Changelog = "https://github.com/npyrz/hollowtrace/blob/master/CHANGELOG.md"
+
 [project.scripts]
 hollowtrace = "hollowtrace.cli:main"
 
