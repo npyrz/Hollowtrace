@@ -71,11 +71,24 @@ class Canvas:
         )
 
     def svg(self, height: float, font: str = SANS) -> str:
-        body = "\n".join(f"  {part}" for part in self.parts)
+        return self._document(0, self.width, height, font, "")
+
+    def card(self, height: float, theme: Theme, padding: int = 22) -> str:
+        """The drawing on its own background, so it stays readable on any page."""
+        width, tall = self.width + 2 * padding, height + 2 * padding
+        frame = (
+            f'<rect x="{0.5 - padding:g}" y="{0.5 - padding:g}" width="{width - 1:g}" '
+            f'height="{tall - 1:g}" rx="8" fill="{theme.surface}" stroke="{theme.line}"/>\n  '
+        )
+        return self._document(-padding, width, tall, SANS, frame)
+
+    def _document(self, start: int, width: float, height: float, font: str, frame: str) -> str:
+        body = "\n  ".join(self.parts)
         return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.width} {height:g}" '
-            f'width="{self.width}" height="{height:g}" role="img" font-family="{font}">\n'
-            f"  <title>{escape(self.title)}</title>\n{body}\n</svg>\n"
+            f'<svg xmlns="http://www.w3.org/2000/svg" '
+            f'viewBox="{start} {start} {width:g} {height:g}" '
+            f'width="{width:g}" height="{height:g}" role="img" font-family="{font}">\n'
+            f"  <title>{escape(self.title)}</title>\n  {frame}{body}\n</svg>\n"
         )
 
 
@@ -87,12 +100,12 @@ def tiles(numbers: Sequence[tuple[str, str]], theme: Theme, title: str) -> str:
     canvas = Canvas(880, title)
     step = canvas.width / len(numbers)
     for place, (value, label) in enumerate(numbers):
-        x = place * step + 16
+        x = place * step + (16 if place else 0)
         if place:
             canvas.rect(place * step, 14, 1, 72, theme.line)
         canvas.text(x, 50, value, theme.text, 34, bold=True)
         canvas.text(x, 78, label, theme.muted, 13)
-    return canvas.svg(100)
+    return canvas.card(92, theme)
 
 
 # Lost records ----------------------------------------------------------------------------------
@@ -128,7 +141,7 @@ def lost_records(grids: Sequence[Grid], theme: Theme, title: str) -> str:
             canvas.rect(x + column * (cell + gap), 88 + row * (cell + gap), cell, cell, color, 2)
         canvas.text(x, 292, f"{len(grid.lost)} of 100 {grid.what} lost", theme.text, 14, bold=True)
         canvas.text(x, 311, grid.outcome, theme.muted)
-    return canvas.svg(320)
+    return canvas.card(316, theme)
 
 
 # Memory timeline -------------------------------------------------------------------------------
@@ -177,7 +190,7 @@ def memory_timeline(
             canvas.dot(left + place * step, y, fill, ring)
             if back:
                 canvas.text(left + place * step + 12, y + 4.5, "came back", theme.text, bold=True)
-    return canvas.svg(top + row * len(tracks) - 26)
+    return canvas.card(top + row * len(tracks) - 26, theme)
 
 
 def _wrapped(words: str, width: int) -> list[str]:

@@ -294,7 +294,7 @@ def _cases_table(results: Results) -> str:
         "longmemeval-v2": (
             f"{long['sessions']} sessions, {long['characters']:,} characters, planted secrets, "
             "a SQLite store of ours",
-            f"The deleted secret never left the {_spoken(stayed)} and came back in "
+            f"The deleted secret never left the {_spoken(stayed)} and came back with "
             f"{_spoken(revived)}",
         ),
         "mem0-qdrant": (

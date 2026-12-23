@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 100" width="880" height="100" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 -22 924 136" width="924" height="136" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
   <title>7 of 7 public cases passed, 39 of 39 reports matched word for word, 3 of 6 losses an outcome check misses, 0 outbound connections</title>
-  <text x="16" y="50" font-size="34" fill="#efefef" font-weight="600">7 of 7</text>
-  <text x="16" y="78" font-size="13" fill="#9c9c9c">public cases passed</text>
+  <rect x="-21.5" y="-21.5" width="923" height="135" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <text x="0" y="50" font-size="34" fill="#efefef" font-weight="600">7 of 7</text>
+  <text x="0" y="78" font-size="13" fill="#9c9c9c">public cases passed</text>
   <rect x="220" y="14" width="1" height="72" rx="0" fill="#30363d"/>
   <text x="236" y="50" font-size="34" fill="#efefef" font-weight="600">39 of 39</text>
   <text x="236" y="78" font-size="13" fill="#9c9c9c">reports matched word for word</text>
