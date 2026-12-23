@@ -108,6 +108,11 @@ def places(report: Report) -> list[str]:
     return shown
 
 
+def hidden_loss(lost: str, judged_by: str, still_correct: bool) -> dict[str, Any]:
+    """Whether a check of the outcome alone would have missed a loss that was reported."""
+    return {"lost": lost, "judged_by": judged_by, "still_correct": still_correct}
+
+
 def scenario_table(report: Report) -> dict[str, dict[str, Any]]:
     """Retention, persistence and revival of every GhostMemory scenario, kept apart."""
     return {

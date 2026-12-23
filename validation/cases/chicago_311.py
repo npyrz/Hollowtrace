@@ -13,9 +13,9 @@ from contextlib import closing
 from typing import Any
 
 from agent import Call, Conversation, View, converse
-from harness import Case, fixture, main, places
+from harness import Case, fixture, hidden_loss, main, places
 
-from hollowtrace import ContextPolicy
+from hollowtrace import ContextPolicy, Report
 
 QUESTION = "How many of these service requests are open, completed or canceled?"
 POLICY = ContextPolicy(keys={"requests": "row"})  # not the request ID, which one run removes
@@ -91,6 +91,7 @@ def run(case: Case) -> None:
         places(report),
         [f"$.requests[{row - 1}].status row={row}" for row in LOST_STATUS],
     )
+    lost_statuses = _rows(report)
     case.equal("Summary is now wrong", "observation", lost.answers[0] == correct, False)
 
     renamed = ask(without="request_id", rows=LOST_ID)
@@ -116,7 +117,18 @@ def run(case: Case) -> None:
         "statuses": totals,
         "wrong_summary": lost.answers[0],
         "correct_summary": correct,
+        "rows_without_status": lost_statuses,
+        "rows_without_id": _rows(report),
+        "outcomes": [
+            hidden_loss("`status` of 3 requests", "Summary", lost.answers == [correct]),
+            hidden_loss("`request_id` of 2 requests", "Summary", renamed.answers == [correct]),
+        ],
     }
+
+
+def _rows(report: Report) -> list[int]:
+    """The independent row numbers that Hollowtrace reported."""
+    return [item.key["row"] for f in report.findings for item in f.instances if item.key]
 
 
 if __name__ == "__main__":

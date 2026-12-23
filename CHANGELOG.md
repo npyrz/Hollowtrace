@@ -1,0 +1,28 @@
+# Changelog
+
+Hollowtrace follows [semantic versioning](https://semver.org). Before 1.0, a minor version can change
+the Python API. The JSON report has its own `schema_version`.
+
+## 0.1.0 (unreleased)
+
+First version.
+
+### ContextLoss
+
+- `ContextRecorder` captures raw tool results, optional stages and outgoing model requests. A hook for
+  `httpx` and `httpx2` clients reads the exact request body that an SDK sends.
+- Reads OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and a neutral format.
+- Reports missing, changed and added records and fields, broken or cut text, results missing from
+  later requests and results under the wrong call ID. Names the earliest recorded step that changed.
+- Policies for record keys, history and intentional differences, in Python or TOML.
+
+### GhostMemory
+
+- `check_memory` runs deletion against your own store in disposable directories and tells memories
+  that never left from memories that came back.
+- Scenarios for derived summaries, restored backups, delayed updates and reset.
+
+### Command line
+
+- `hollowtrace demo`, `hollowtrace contextloss` and `hollowtrace ghostmemory`, with versioned `--json`
+  and the exit codes 0, 1 and 2.

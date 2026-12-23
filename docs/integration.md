@@ -1,0 +1,223 @@
+# Connect ContextLoss to your agent
+
+ContextLoss needs two snapshots of every tool call: the raw result, and the model request that
+follows it. This page shows where to take them.
+
+- [Record the raw result](#record-the-raw-result)
+- [Record the request](#record-the-request): [OpenAI](#openai), [Anthropic](#anthropic),
+  [other providers](#other-providers)
+- [Several conversations at once](#several-conversations-at-once)
+- [Find the stage that lost data](#find-the-stage-that-lost-data)
+- [Allow what you drop on purpose](#allow-what-you-drop-on-purpose)
+- [Match records by key](#match-records-by-key)
+- [Long conversations](#long-conversations)
+- [Run the check](#run-the-check)
+- [When a run is incomplete](#when-a-run-is-incomplete)
+
+## Record the raw result
+
+Call `recorder.tool_result` as early as you can, before anything filters or changes the value:
+
+```python
+result = recorder.tool_result(call.id, list_orders(**arguments), tool="list_orders")
+```
+
+It returns the value unchanged and copies it as JSON right away, so later changes to the same object
+do not matter. Pydantic models, dataclasses, dates, enums, UUIDs, decimals and sets are converted.
+For anything else pass `ContextRecorder(to_json=your_function)`.
+
+If a tool returned a value but the call then failed on its way to your application, say so with
+`recorder.call_failed(call.id, tool="list_orders")`. The report then calls it a failed call, and not
+a lost delivery.
+
+Your application code does not need to import Hollowtrace. In
+[`examples/openai_agent`](../examples/openai_agent) the agent accepts a plain callback, and only the
+check passes the recorder in.
+
+## Record the request
+
+### OpenAI
+
+Give the SDK an HTTP client with a request hook. It works for Chat Completions and Responses, and it
+sees the exact bytes the SDK is about to send:
+
+```python
+from openai import DefaultHttpxClient, OpenAI
+
+http = DefaultHttpxClient(event_hooks={"request": [recorder.on_http_request]})
+client = OpenAI(http_client=http)
+```
+
+For `AsyncOpenAI`, use `DefaultAsyncHttpxClient` and `recorder.on_async_http_request`.
+
+To run offline, add `transport=httpx2.MockTransport(answer)`, where `answer` returns a prepared
+response. [`check_context.py`](../examples/openai_agent/check_context.py) does this.
+
+### Anthropic
+
+```python
+from anthropic import Anthropic, DefaultHttpxClient
+
+http = DefaultHttpxClient(event_hooks={"request": [recorder.on_http_request]})
+client = Anthropic(http_client=http)
+```
+
+The same hook works for every SDK that accepts an `httpx` or `httpx2` client and sends one of these
+request formats. The test suite covers the OpenAI and Anthropic SDKs.
+
+### Other providers
+
+Pass the request body yourself. If its format is not one of the above, list the tool outputs in this
+neutral form:
+
+```python
+# other_provider.py
+from hollowtrace import ContextRecorder
+
+
+def run(recorder: ContextRecorder) -> None:
+    recorder.tool_result("call_1", {"total": 100, "status": "open"}, tool="count_requests")
+    sent = '{"total": 100, "status": "open"}'  # the text your code really sends
+    recorder.request({"tool_outputs": [{"call_id": "call_1", "content": sent}]})
+```
+
+## Several conversations at once
+
+Call IDs only need to be unique within one conversation. Give each conversation its own trace ID.
+The block works across `await` and for tasks that you start inside it:
+
+```python
+with recorder.trace(f"customer-{number}"):
+    await answer(question)
+```
+
+Threads do not inherit it. Pass `trace_id=` to each `recorder` method there, or open the block
+inside the thread.
+
+## Find the stage that lost data
+
+With only the two endpoints, a report can say that something disappeared between them, but not where.
+It does not guess. Record stages in between, and it names the first one that lost something:
+
+```python
+# staged_check.py
+import json
+
+from hollowtrace import ContextRecorder
+
+
+def run(recorder: ContextRecorder) -> None:
+    orders = [{"order_id": n, "status": "shipped"} for n in range(1, 101)]
+    recorder.tool_result("call_1", orders, tool="list_orders")
+    renamed = [{"order_id": o["order_id"], "status": o["status"]} for o in orders]
+    recorder.stage("select fields", "call_1", renamed)
+    recorder.stage("limit rows", "call_1", renamed[:40])
+    content = json.dumps(renamed[:40])
+    recorder.request({"tool_outputs": [{"call_id": "call_1", "content": content}]})
+```
+
+The finding then says `lost    after stage select fields, in stage limit rows`.
+
+## Allow what you drop on purpose
+
+Put the exceptions in a TOML file, or in a `ContextPolicy`. Each one names a single place and needs a
+reason:
+
+```toml
+# hollowtrace.toml
+[contextloss.keys]
+orders = "order_id"
+
+[[contextloss.allow]]
+path = "orders[*].carrier_note"
+reason = "Internal note, the model has no use for it"
+
+[[contextloss.allow]]
+path = "orders[*].email"
+code = "changed-value"
+replacement = "[REDACTED]"
+reason = "Customers' addresses must not leave our systems"
+
+[[contextloss.allow]]
+path = "orders[*]"
+code = "missing-record"
+tool = "search_orders"
+limit = 10
+reason = "Search results after the 90th are never useful"
+```
+
+Allowed differences stay visible in every report. They only stop counting as violations. The rules
+are narrow on purpose:
+
+- `code` defaults to `missing-field`. You can also allow `missing-record`, `changed-value`,
+  `changed-type`, `unexpected-field` and `unexpected-record`.
+- Changed values are only allowed with the exact `replacement`. Anything else still counts.
+- Missing records need a selector such as `orders[order_id=12]` or a `limit`.
+- There is no recursive wildcard. A rule that matched nothing is listed, so you can delete it.
+
+For one field, `--allow 'orders[*].carrier_note'` does the same without a file.
+
+## Match records by key
+
+Lists are compared as a whole first, so an intact or reordered list needs no key. If records changed
+or went missing, a key decides which is which. Hollowtrace tries common names such as `id` on its
+own. Name yours if it is different or if it consists of several fields:
+
+```toml
+[contextloss.keys]
+orders = "order_id"
+"orders[*].lines" = ["sku", "warehouse"]
+```
+
+On the command line this is `--key orders=order_id`. If records cannot be told apart, the run is
+incomplete, because any pairing would be a guess.
+
+## Long conversations
+
+A tool result is usually sent again with every later request. `history` decides how long it must
+stay complete:
+
+| Setting | Meaning |
+| --- | --- |
+| `paired` (default) | While the tool call is in the request, its result must be too. Dropping both together is noted but allowed |
+| `all` | Every later request must carry every earlier result |
+| `first` | Only the first request after the result is checked |
+
+With OpenAI Responses and `previous_response_id`, older results live on OpenAI's side. Hollowtrace
+checks each result in the request that sends it.
+
+## Run the check
+
+```console
+hollowtrace contextloss my_check.py:run --config hollowtrace.toml
+```
+
+The function receives a new recorder and may be `async`. In pytest, create the recorder yourself:
+
+```python
+recorder = ContextRecorder()
+run_my_agent(recorder)
+recorder.check(load_policy(Path("hollowtrace.toml"))).require_clean()
+```
+
+`load_policy` comes from `hollowtrace.contextloss`.
+
+To check a conversation later, save it with
+`recorder.save("run.trace.jsonl", include_raw_values=True)` and run
+`hollowtrace contextloss run.trace.jsonl`. The file contains complete prompts and tool results. Keep
+it as safe as the data in it. If you have a result and a request as two JSON files, use
+`hollowtrace contextloss --result result.json --request request.json`.
+
+## When a run is incomplete
+
+Exit code 2 means that Hollowtrace cannot say whether anything was lost. The report names the
+reason and what to change. The usual ones:
+
+| Code | Usual cause |
+| --- | --- |
+| `not-delivered` | The request went through a client without the hook, or under another trace ID |
+| `uncaptured-result` | A tool result was sent that nobody recorded. Record it, or pass `--ignore-uncaptured` |
+| `ambiguous-call` | Two conversations share a trace ID, or a call ID was used twice |
+| `ambiguous-records` | Records changed and have no usable key. Add `--key` |
+
+[Reports](reports.md) lists every code.
