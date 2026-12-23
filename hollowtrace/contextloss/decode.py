@@ -91,8 +91,8 @@ def recover(text: str, start: int = 0) -> tuple[Any, int]:
     """Read as much broken JSON as possible.
 
     Returns the containers with only the members that arrived complete, plus the offset where
-    reading stopped. A number or string touching the cut is dropped: ``12`` may have been
-    ``1234``.
+    reading stopped. A number or string touching the cut is dropped, because ``12`` may have
+    been ``1234``. So is an array element that was cut in half.
     """
     root: list[Any] = []
     try:
@@ -172,7 +172,12 @@ def _array(text: str, at: int, into: list[Any]) -> int:
     if text[at : at + 1] == "]":
         return at + 1
     while True:
-        at = _value(text, at, into.append)
+        arrived = len(into)
+        try:
+            at = _value(text, at, into.append)
+        except _Stopped:
+            del into[arrived:]  # half a record is a missing record
+            raise
         at = _skip(text, at)
         if text[at : at + 1] == "]":
             return at + 1
