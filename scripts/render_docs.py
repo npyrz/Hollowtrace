@@ -84,6 +84,12 @@ class Results:
         checked = [step["passed"] for step in steps if step["is_report"]]
         return sum(checked), len(checked)
 
+    def simulated(self, case_id: str) -> str:
+        """Say how many of a case's reports come from a simulation, if any do."""
+        steps = [s for run in self.cases[case_id]["runs"] for s in run["steps"] if s["is_report"]]
+        count = sum(step["name"].startswith("simulated:") for step in steps)
+        return f"<br>{len(steps) - count} native, {count} simulated" if count else ""
+
     def connections(self) -> int:
         steps = [s for case in self.cases.values() for run in case["runs"] for s in run["steps"]]
         return sum(s["observed"] for s in steps if s["name"] == "Outbound connection attempts")
@@ -317,13 +323,13 @@ def _cases_table(results: Results) -> str:
     lines = []
     for case_id, case in results.cases.items():
         matched, checked = results.reports(case_id)
-        kind = case["ran_as"].partition(":")[0].partition(",")[0]
+        kind = case["ran_as"].partition(":")[0]
         sign = "✓" if case["status"] == "passed" else "✗"
         lines.append(
             [
                 f"**{case['title']}**<br>{case['detector']}, {kind.lower()}",
                 *told[case_id],
-                f"{sign} {matched} of {checked}",
+                f"{sign} {matched} of {checked}{results.simulated(case_id)}",
             ]
         )
     return _table(("Case", "What ran", "What Hollowtrace reported", "Reports as expected"), lines)

@@ -25,7 +25,8 @@ cd hollowtrace
 python -m hollowtrace demo
 ```
 
-The demo takes about a second and uses synthetic data. This is its first half:
+On Windows without a `python` command, use `py -3.11 -m hollowtrace demo`. The demo takes about a
+second and uses synthetic data. This is its first half:
 
 <!-- generated: demo-contextloss -->
 <img src="docs/images/demo-contextloss.svg" alt="Terminal output: a query returns 100 orders, a limit keeps 40, and Hollowtrace reports that 60 records, including order 87, never reached the model request.">
@@ -40,15 +41,28 @@ content = json.dumps(orders)  # after
 
 ## Install
 
-Hollowtrace is not on a package index yet. Install it from source into your project's virtual
-environment:
+Hollowtrace is not on a package index yet. Install it from source into a virtual environment.
 
-```console
+PowerShell:
+
+```powershell
+py -3.11 -m venv .venv
+.venv\Scripts\Activate.ps1
 python -m pip install "hollowtrace @ git+https://github.com/npyrz/hollowtrace"
 hollowtrace demo
 ```
 
-From a clone, `python -m pip install .` does the same.
+Linux and macOS:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install "hollowtrace @ git+https://github.com/npyrz/hollowtrace"
+hollowtrace demo
+```
+
+From a clone, `python -m pip install .` does the same. All other commands on this page are the same in
+every shell.
 
 ## ContextLoss: what did my agent drop?
 
@@ -231,7 +245,7 @@ after the correction. A report only counts if it matches the expected findings w
 | **LongMemEval-V2**<br>GhostMemory, adapted | 6 real sessions and 2 copies with a planted secret, 696,407 characters, in a SQLite store of ours | The deleted secret never left the summary and came back with the restored backup and the delayed update | ✓ 2 of 2 |
 | **Mem0 with local Qdrant**<br>GhostMemory, native | The real libraries on disk. A backup from before the deletion is restored | The deleted memory came back with the backup | ✓ 2 of 2 |
 | **FastMCP issue #3717**<br>ContextLoss, native reproduction | The real server, limiter and client, before and after the fix. 100 orders, 2,000 bytes allowed | Before: a failed call, never a delivery. After: 41 orders and two fields missing from the cut text | ✓ 12 of 12 |
-| **Mem0 issue #6411**<br>GhostMemory, native reproduction | The real library before and after the fix. `Memory.reset()` while a database file is open | Before: 2 of 2 memories still found. After: none | ✓ 4 of 4 |
+| **Mem0 issue #6411**<br>GhostMemory, native reproduction, plus a controlled simulation of the filesystem condition | The real library before and after the fix. `Memory.reset()` while a database file is open | Before: 2 of 2 memories still found. After: none | ✓ 4 of 4<br>2 native, 2 simulated |
 <!-- end -->
 
 <!-- generated: results-origin -->
