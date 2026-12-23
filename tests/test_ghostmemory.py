@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import random
 import shutil
@@ -441,6 +442,7 @@ class TestSafety:
 
         check_memory(NeverCloses, scenarios=["delayed-update"])
         assert list(run_area.iterdir()) == []
+        gc.collect()  # while this test's warning filters still apply
 
 
 class TestBackup:
