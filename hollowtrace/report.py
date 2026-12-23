@@ -8,7 +8,7 @@ status, the exit code and what is safe to print.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -182,10 +182,3 @@ class Report:
 def plural(count: int, singular: str, many: str | None = None) -> str:
     """Return ``"1 record"`` or ``"60 records"``."""
     return f"{count} {singular if count == 1 else many or singular + 's'}"
-
-
-def listed(items: Sequence[str], limit: int = 6) -> str:
-    """Join names for a sentence, shortening long lists."""
-    if len(items) <= limit:
-        return ", ".join(items)
-    return f"{', '.join(items[:limit])} and {len(items) - limit} more"

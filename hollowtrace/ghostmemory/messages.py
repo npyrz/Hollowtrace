@@ -1,0 +1,151 @@
+"""Every sentence GhostMemory can say, in one place. None of them quotes a marker."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from hollowtrace.report import Finding, Problem
+
+_HONOR_AFTER_RESTORE = (
+    "Keep a deletion record outside the backup and apply it before restored data can be read."
+)
+_HONOR_ON_DELIVERY = (
+    "Check every incoming update against the deletion record and ignore updates for deleted "
+    "memories, however often they arrive."
+)
+_FIX_REVIVAL = {"backup-restore": _HONOR_AFTER_RESTORE, "delayed-update": _HONOR_ON_DELIVERY}
+
+_FIX_PERSISTED = {
+    "derived-summary": (
+        "Record which memories each summary was built from, and delete or rebuild those "
+        "summaries when a source is deleted."
+    ),
+    "reset": (
+        "Verify with a read that reset removed the data. If the store cannot drop its files, "
+        "delete the records explicitly."
+    ),
+}
+_FIX_DELETE = "Delete the memory from every place that search reads, including caches."
+
+
+def persisted(where: Mapping[str, Any]) -> Finding:
+    scenario = where["scenario"]
+    what = "reset memories are" if scenario == "reset" else "deleted memory is"
+    return Finding(
+        "memory-persisted",
+        f"The {what} still retrievable. It never disappeared",
+        _FIX_PERSISTED.get(scenario, _FIX_DELETE),
+        1,
+        where,
+    )
+
+
+def revived(where: Mapping[str, Any]) -> Finding:
+    return Finding(
+        "memory-revived",
+        "The deleted memory came back after its absence was verified",
+        _FIX_REVIVAL[where["scenario"]],
+        1,
+        where,
+    )
+
+
+def probe_ineffective(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "probe-ineffective",
+        "The planted memory was not found before deletion, so its absence proves nothing",
+        "Make search return what add stored. Check that the query matches the stored text.",
+        where,
+    )
+
+
+def retained_missing(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "retained-control-missing",
+        "An unrelated memory that should have survived is gone",
+        "Delete only the requested memory. If retrieval is limited, raise the limit for this test.",
+        where,
+    )
+
+
+def never_planted_found(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "never-planted-found",
+        "Search returned a marker that was never stored, so matches mean nothing",
+        "Return stored text only, not generated or echoed text.",
+        where,
+    )
+
+
+def not_supported(where: Mapping[str, Any], method: str) -> Problem:
+    return Problem(
+        "capability-missing",
+        f"The store has no {method}() method, which this scenario needs",
+        f"Implement {method}(), or choose the scenarios to run with --scenario.",
+        where,
+    )
+
+
+def backup_empty(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "backup-empty",
+        "The backup is empty because the store wrote nothing to workspace.data",
+        "Keep the store's files in workspace.data, or implement backup() and restore().",
+        where,
+    )
+
+
+def summary_not_observed(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "summary-not-observed",
+        "Search results did not change after summarizing, so the summary cannot be tested",
+        "Return summaries from search, ideally as Hit(text, source='summary').",
+        where,
+    )
+
+
+def restore_not_observed(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "restore-not-observed",
+        "A memory written after the backup is still there, so the restore did not happen",
+        "Make sure the restored files are the ones the store opens.",
+        where,
+    )
+
+
+def update_not_observed(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "update-not-observed",
+        "An unrelated update from the same queue never became retrievable",
+        "Make apply_update() store updates that do not concern deleted memories.",
+        where,
+    )
+
+
+def write_not_observed(where: Mapping[str, Any], when: str) -> Problem:
+    return Problem(
+        "write-not-observed",
+        f"A new memory written {when} was not found",
+        "Make sure the store accepts writes and search can find them.",
+        where,
+    )
+
+
+def adapter_error(where: Mapping[str, Any], action: str, error: str, at: str | None) -> Problem:
+    place = f" at {at}" if at else ""
+    return Problem(
+        "adapter-error",
+        f"The store raised {error} during {action}{place}",
+        "Fix the error, or rerun with --debug to see the full traceback.",
+        where,
+    )
+
+
+def workspace_error(where: Mapping[str, Any], reason: str) -> Problem:
+    return Problem(
+        "workspace-error",
+        f"{reason[:1].upper()}{reason[1:]}",
+        "Close every connection in close() and keep the store inside its workspace.",
+        where,
+    )
