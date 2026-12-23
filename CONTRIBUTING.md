@@ -24,6 +24,8 @@ python -m pip install -e ".[dev]"
 python scripts/check.py
 ```
 
+If pip reports a missing file on Windows, the path is too long. Clone into a shorter one.
+
 `scripts/check.py` is the only command you need before a pull request. CI runs the same one on
 Windows and Linux. It works offline and covers formatting, lint, types, tests, generated
 documentation, a fresh checkout, the built package and the examples. If it cannot run a check, it

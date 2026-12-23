@@ -222,7 +222,7 @@ def _run_contextloss(options: argparse.Namespace) -> int:
     try:
         if pair:
             report = _check_pair(options, policy)
-        elif split_target(options.target):
+        elif split_target(options.target) or options.target.endswith(".py"):
             report = _check_function(options, policy)
         else:
             report = check_events(read_trace(Path(options.target)), policy, target=target)

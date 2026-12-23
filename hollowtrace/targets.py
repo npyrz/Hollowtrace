@@ -33,12 +33,13 @@ def split_target(text: str) -> tuple[str, str] | None:
 def load_target(text: str) -> Callable[..., Any]:
     parts = split_target(text)
     if parts is None:
-        raise TargetError("name a function, for example my_checks.py:run")
+        example = Path(text).name if text.endswith(".py") else "my_checks.py"
+        raise TargetError(f"name a function, for example {example}:run")
     place, name = parts
     module = _load_module(place)
     function = getattr(module, name, None)
     if function is None:
-        raise TargetError(f"{Path(place).name} has no {name}")
+        raise TargetError(f"{Path(place).name} has nothing called {name}")
     if not callable(function):
         raise TargetError(f"{name} in {Path(place).name} is not a function or class")
     return function  # type: ignore[no-any-return]

@@ -8,7 +8,7 @@ The latest recorded results are in [`results/RESULTS.md`](results/RESULTS.md).
 
 ## Run them yourself
 
-You need Python 3.11 or newer, network access for the first step and about 1 GB of disk space.
+You need a virtual environment with Python 3.11 or newer, network access for the first step and about 1 GB of disk space.
 Everything goes into `.validation/` in this repository.
 
 ```console
@@ -25,6 +25,9 @@ Run one case with `python validation/run.py mem0-6411`. The command that a relea
 `python scripts/check.py --full`, which runs these cases after all other checks.
 
 A case that is not prepared counts as incomplete, and the exit code is 2. It is never skipped.
+
+The workflow `.github/workflows/validation.yml` runs the full check on hosted Windows and Linux
+machines. It is started by hand and shows its own results. The recorded ones come from a local run.
 
 ## What each case does
 

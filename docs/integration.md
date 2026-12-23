@@ -91,8 +91,8 @@ with recorder.trace(f"customer-{number}"):
     await answer(question)
 ```
 
-Threads do not inherit it. Pass `trace_id=` to each `recorder` method there, or open the block
-inside the thread.
+Threads do not inherit it. Open the block inside each thread, so that the request hook sees it too. If
+you record requests yourself, you can pass `trace_id=` to each method instead.
 
 ## Find the stage that lost data
 
