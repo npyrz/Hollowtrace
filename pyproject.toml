@@ -72,6 +72,8 @@ filterwarnings = ["error"]
 strict = true
 packages = ["hollowtrace"]
 python_version = "3.11"
+# Passing a Protocol class to a helper that calls isinstance() is safe.
+disable_error_code = ["type-abstract"]
 
 [tool.ruff]
 line-length = 100

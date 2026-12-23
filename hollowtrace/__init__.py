@@ -1,8 +1,16 @@
-"""Hollowtrace: find what your AI agent lost, and what it should have forgotten."""
+"""Hollowtrace: find what your AI agent lost, and what it should have forgotten.
+
+Two independent checks share one report format:
+
+* ContextLoss: :class:`ContextRecorder` compares tool results with outgoing model requests.
+* GhostMemory: :func:`check_memory` deletes a memory and looks for it after a restore, a
+  delayed update or a summary.
+"""
 
 __version__ = "0.1.0"
 
 from hollowtrace.contextloss import Allow, ContextPolicy, ContextRecorder
+from hollowtrace.ghostmemory import Hit, Update, Workspace, check_memory
 from hollowtrace.report import CheckFailed, Finding, Instance, Note, Problem, Report, Suppressed
 
 __all__ = [
@@ -11,10 +19,14 @@ __all__ = [
     "ContextPolicy",
     "ContextRecorder",
     "Finding",
+    "Hit",
     "Instance",
     "Note",
     "Problem",
     "Report",
     "Suppressed",
+    "Update",
+    "Workspace",
     "__version__",
+    "check_memory",
 ]
