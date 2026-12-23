@@ -104,6 +104,12 @@ class TestContextLoss:
         assert [e["code"] for e in report["errors"]] == errors
         assert SECRET not in done.stdout + done.stderr
 
+    @pytest.mark.parametrize("command", ["contextloss", "ghostmemory"])
+    def test_a_file_without_a_function_gets_a_usable_hint(self, agent: Path, command: str) -> None:
+        done = hollowtrace(command, "agent.py", cwd=agent.parent)
+        assert done.returncode == 2
+        assert "name a function, for example agent.py:run" in done.stdout
+
     def test_output_of_the_agent_goes_to_stderr(self, agent: Path) -> None:
         done = hollowtrace("contextloss", f"{agent}:clean", "--json")
         json.loads(done.stdout)
