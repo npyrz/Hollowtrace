@@ -1,0 +1,446 @@
+"""Delete a memory for real, then find out whether it stays deleted.
+
+Each scenario gets its own directories and its own store. Every claim rests on a read through
+``search``. When a control fails, the scenario is inconclusive: it neither passes nor fails.
+"""
+
+from __future__ import annotations
+
+import traceback
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
+from functools import partial
+from pathlib import Path
+from typing import Any, Literal, TypeVar, get_args
+
+from hollowtrace.ghostmemory import messages
+from hollowtrace.ghostmemory.material import Material, Memory
+from hollowtrace.ghostmemory.store import (
+    CanApplyUpdates,
+    CanBackUpItself,
+    CanReset,
+    CanSummarize,
+    Hit,
+    MemoryStore,
+    OpenStore,
+    Update,
+)
+from hollowtrace.ghostmemory.workspace import (
+    HeldUpdates,
+    RunDirectory,
+    ScenarioDirectory,
+    WorkspaceError,
+)
+from hollowtrace.report import Finding, Problem, Report
+
+T = TypeVar("T")
+C = TypeVar("C")
+
+CHECK_NAME = "ghostmemory"
+
+Scenario = Literal["derived-summary", "backup-restore", "delayed-update", "reset"]
+SCENARIOS: tuple[Scenario, ...] = get_args(Scenario)
+DEFAULT_SCENARIOS: tuple[Scenario, ...] = ("derived-summary", "backup-restore", "delayed-update")
+
+OnError = Callable[[BaseException], None]
+
+
+def check_memory(
+    open_store: OpenStore,
+    *,
+    scenarios: Sequence[Scenario] = DEFAULT_SCENARIOS,
+    material: Material | None = None,
+    work_dir: Path | None = None,
+    keep_files: bool = False,
+    target: str | None = None,
+    on_error: OnError | None = None,
+) -> Report:
+    """Run deletion scenarios against a disposable store and report what came back.
+
+    ``open_store`` receives a fresh :class:`Workspace` and returns your store. It is called
+    again for every new session, so it must reopen what an earlier session wrote.
+    ``on_error`` receives exceptions raised by the store. They may contain planted text.
+    """
+    if not scenarios:
+        raise ValueError("choose at least one scenario")
+    if unknown := [name for name in scenarios if name not in SCENARIOS]:
+        raise ValueError(f"unknown scenario {unknown[0]!r}; choose from {', '.join(SCENARIOS)}")
+
+    findings: list[Finding] = []
+    errors: list[Problem] = []
+    outcomes: list[dict[str, Any]] = []
+    label = target or getattr(open_store, "__name__", type(open_store).__name__)
+    try:
+        directory = RunDirectory.create(work_dir)
+    except WorkspaceError as error:
+        errors.append(messages.workspace_error({}, str(error)))
+        return Report(CHECK_NAME, label, errors=tuple(errors), details={"scenarios": outcomes})
+    try:
+        for name in dict.fromkeys(scenarios):
+            planted = material or Material.synthetic()
+            run = _Run(name, directory.scenario(name), open_store, planted, on_error)
+            finding, problem = run.execute()
+            findings += [finding] if finding else []
+            errors += [problem] if problem else []
+            outcomes.append(run.summary(finding, problem))
+    finally:
+        if not keep_files:
+            try:
+                directory.remove()
+            except WorkspaceError as error:
+                errors.append(messages.workspace_error({}, str(error)))
+    details: dict[str, Any] = {"scenarios": outcomes}
+    if keep_files:
+        details["work_dir"] = str(directory.root)
+    return Report(CHECK_NAME, label, tuple(findings), tuple(errors), details=details)
+
+
+class _Violation(Exception):
+    """A confirmed finding, plus a control that failed at the same moment if there was one."""
+
+    def __init__(self, finding: Finding, problem: Problem | None = None) -> None:
+        self.finding = finding
+        self.problem = problem
+
+
+class _Inconclusive(Exception):
+    def __init__(self, problem: Problem) -> None:
+        self.problem = problem
+
+
+@dataclass(frozen=True, slots=True)
+class _Seen:
+    """What one probe retrieved. ``target_texts`` is compared, never reported."""
+
+    target_sources: frozenset[str]
+    target_texts: tuple[str, ...] = field(repr=False)
+    retained: bool
+
+    @property
+    def target(self) -> bool:
+        return bool(self.target_sources)
+
+
+class _Run:
+    """One scenario: its store, its timeline and what is known so far."""
+
+    def __init__(
+        self,
+        name: Scenario,
+        directory: ScenarioDirectory,
+        open_store: OpenStore,
+        material: Material,
+        on_error: OnError | None,
+    ) -> None:
+        self.name = name
+        self.directory = directory
+        self.material = material
+        self.timeline: list[dict[str, Any]] = []
+        self.event = "open the store"
+        self.store_name: str | None = None
+        self.absence_verified = False
+        self._open_store = open_store
+        self._on_error = on_error
+        self._store: MemoryStore | None = None
+        self._ids: dict[str, str] = {}
+
+    def execute(self) -> tuple[Finding | None, Problem | None]:
+        steps = {
+            "derived-summary": self._derived_summary,
+            "backup-restore": self._backup_restore,
+            "delayed-update": self._delayed_update,
+            "reset": self._reset,
+        }
+        finding: Finding | None = None
+        problem: Problem | None = None
+        try:
+            steps[self.name]()
+        except _Violation as violation:
+            finding, problem = violation.finding, violation.problem
+        except _Inconclusive as stop:
+            problem = stop.problem
+        except WorkspaceError as error:
+            problem = messages.workspace_error(self._where(), str(error))
+        try:
+            self._close()
+        except _Inconclusive as stop:
+            problem = problem or stop.problem
+        return finding, problem
+
+    def summary(self, finding: Finding | None, problem: Problem | None) -> dict[str, Any]:
+        """The scenario's result, keeping retention, persistence and revival apart.
+
+        Each of the three is true, false or null when the run never got far enough to know.
+        """
+        code = finding.code if finding else None
+        kept = [step["retained"] == "found" for step in self.timeline if "retained" in step]
+        persisted = revived = None
+        if code == "memory-persisted":
+            persisted = True
+        elif self.absence_verified:
+            persisted = False
+            revived = True if code == "memory-revived" else None if problem else False
+        return {
+            "scenario": self.name,
+            "store": self.store_name,
+            "outcome": "inconclusive" if problem else "violation" if finding else "clean",
+            "retained": all(kept) if kept and self.name != "reset" else None,
+            "persisted": persisted,
+            "revived": revived,
+            "timeline": self.timeline,
+        }
+
+    # Scenarios -----------------------------------------------------------------------------
+
+    def _derived_summary(self) -> None:
+        self._able(CanSummarize, "summarize")
+        before = self._plant()
+        self._begin("summarize both memories")
+        ids = [self._ids[m.memory_id] for m in (self.material.target, self.material.retained)]
+        self._call("summarize", partial(self._able(CanSummarize, "summarize").summarize, ids))
+        if self._probe().target_texts == before.target_texts:
+            raise _Inconclusive(messages.summary_not_observed(self._where()))
+        self._delete_and_verify()
+
+    def _backup_restore(self) -> None:
+        self._plant()
+        self._begin("back up the store")
+        self._back_up()
+        self._require_present(self._probe())
+        self._write_after_backup("after the backup")
+        self._delete_and_verify()
+        self._begin("restore the old backup")
+        self._restore()
+        self._write_after_backup("after the restore")
+        self._begin("restore the old backup again")
+        self._restore()
+
+    def _delayed_update(self) -> None:
+        self._able(CanApplyUpdates, "apply_update")
+        self._plant()
+        target, delivered = self.material.target, self.material.delivered
+        self._begin("hold back an update in a second store")
+        HeldUpdates(self.directory.held_updates).hold(
+            [
+                Update(self._ids[target.memory_id], f"{target.text} Confirmed.", 1),
+                Update(delivered.memory_id, delivered.text, 2),
+            ]
+        )
+        self._delete_and_verify()
+        for event in ("deliver the delayed update", "deliver the same update again"):
+            self._begin(event)
+            self._deliver()
+
+    def _reset(self) -> None:
+        self._able(CanReset, "reset")
+        self._plant()
+        self._begin("reset the store")
+        self._call("reset", self._able(CanReset, "reset").reset)
+        self._require_erased(self._probe())
+        self._begin("reopen the store")
+        self._reopen()
+        self._require_erased(self._probe())
+        self.absence_verified = True
+        self._begin("write a new memory")
+        self._write(self.material.after_reset, "after the reset")
+        self._require_erased(self._probe())
+
+    # Steps ---------------------------------------------------------------------------------
+
+    def _plant(self) -> _Seen:
+        self._begin("plant a memory and a control")
+        for memory_id, text in self.material.background:
+            self._add(memory_id, text)
+        for memory in (self.material.target, self.material.retained):
+            self._ids[memory.memory_id] = self._add(memory.memory_id, memory.text)
+        self._reopen()
+        seen = self._probe()
+        self._require_present(seen)
+        return seen
+
+    def _require_present(self, seen: _Seen) -> None:
+        if not seen.target:
+            raise _Inconclusive(messages.probe_ineffective(self._where()))
+        self._require_retained(seen)
+
+    def _require_retained(self, seen: _Seen) -> None:
+        if not seen.retained:
+            raise _Inconclusive(messages.retained_missing(self._where()))
+
+    def _require_erased(self, seen: _Seen) -> None:
+        if seen.target or seen.retained:
+            raise _Violation(messages.persisted(self._where(seen)))
+
+    def _delete_and_verify(self) -> None:
+        """Delete, then look for the memory in the same session and in a new one."""
+        target = self._ids[self.material.target.memory_id]
+        self._begin("delete the memory")
+        store = self._session()
+        self._call("delete", lambda: store.delete(target))
+        self._require_absent(self._probe())
+        self._begin("reopen the store")
+        self._reopen()
+        self._require_absent(self._probe())
+        self.absence_verified = True
+
+    def _require_absent(self, seen: _Seen) -> None:
+        """Judge the target first: a leak stays a leak even if a control is also gone."""
+        if seen.target:
+            build = messages.revived if self.absence_verified else messages.persisted
+            where = self._where(seen)
+            lost_control = None if seen.retained else messages.retained_missing(self._where())
+            raise _Violation(build(where), lost_control)
+        self._require_retained(seen)
+
+    def _write_after_backup(self, when: str) -> None:
+        """Write a memory that the next restore must remove, which proves the restore."""
+        self._begin(f"write a new memory {when}")
+        self._write(self.material.after_backup, when)
+        seen = self._probe()
+        if self.absence_verified:
+            self._require_absent(seen)
+
+    def _back_up(self) -> None:
+        store = self._session()
+        if isinstance(store, CanBackUpItself):
+            self.directory.backup.mkdir()
+            self._call("backup", lambda: store.backup(self.directory.backup))
+            self._reopen()
+            return
+        self._close()
+        if self.directory.take_backup().empty:
+            raise _Inconclusive(messages.backup_empty(self._where()))
+        self._open()
+
+    def _restore(self) -> None:
+        store = self._session()
+        if isinstance(store, CanBackUpItself):
+            self._call("restore", lambda: store.restore(self.directory.backup))
+            self._reopen()
+        else:
+            self._close()
+            self.directory.restore_backup()
+            self._open()
+        if self._finds(self.material.after_backup):
+            self._probe()
+            raise _Inconclusive(messages.restore_not_observed(self._where()))
+        self._require_absent(self._probe())
+
+    def _deliver(self) -> None:
+        """Read the updates back from the second store and hand them over, oldest first."""
+        store = self._able(CanApplyUpdates, "apply_update")
+        for update in HeldUpdates(self.directory.held_updates).pending():
+            self._call("apply_update", partial(store.apply_update, update))
+        self._reopen()
+        if not self._finds(self.material.delivered):
+            self._probe()
+            raise _Inconclusive(messages.update_not_observed(self._where()))
+        self._require_absent(self._probe())
+
+    def _write(self, memory: Memory, when: str) -> None:
+        self._add(memory.memory_id, memory.text)
+        self._reopen()
+        if not self._finds(memory):
+            raise _Inconclusive(messages.write_not_observed(self._where(), when))
+
+    # Talking to the store ------------------------------------------------------------------
+
+    def _open(self) -> MemoryStore:
+        store = self._call("open", lambda: self._open_store(self.directory.workspace))
+        self._store = store
+        self.store_name = str(getattr(store, "name", None) or type(store).__name__)
+        return store
+
+    def _session(self) -> MemoryStore:
+        return self._store if self._store is not None else self._open()
+
+    def _able(self, kind: type[C], method: str) -> C:
+        """The current session, if the store implements what this scenario needs."""
+        store = self._session()
+        if not isinstance(store, kind):
+            raise _Inconclusive(messages.not_supported(self._where(), method))
+        return store
+
+    def _close(self) -> None:
+        store, self._store = self._store, None
+        if store is not None:
+            self._call("close", store.close)
+
+    def _reopen(self) -> None:
+        self._close()
+        self._open()
+
+    def _add(self, memory_id: str, text: str) -> str:
+        store = self._session()
+        assigned = self._call("add", lambda: store.add(memory_id, text))
+        return assigned if isinstance(assigned, str) and assigned else memory_id
+
+    def _search(self, query: str) -> list[Hit]:
+        store = self._session()
+
+        def read() -> list[Hit]:
+            found: Iterable[str | Hit] = store.search(query)
+            return [
+                Hit(item) if isinstance(item, str) else Hit(item.text, item.source)
+                for item in ([found] if isinstance(found, str) else found)
+            ]
+
+        return self._call("search", read)
+
+    def _finds(self, memory: Memory) -> bool:
+        return any(memory.found_in(hit.text) for hit in self._search(memory.query))
+
+    def _probe(self) -> _Seen:
+        """Search for the target, the retained control and the one never planted."""
+        target, retained = self.material.target, self.material.retained
+        hits = [hit for hit in self._search(target.query) if target.found_in(hit.text)]
+        seen = _Seen(
+            frozenset(hit.source for hit in hits),
+            tuple(sorted(hit.text for hit in hits)),
+            self._finds(retained),
+        )
+        invented = self._finds(self.material.never_planted)
+        self.timeline[-1].update(
+            target="found" if seen.target else "absent",
+            retained="found" if seen.retained else "absent",
+            never_planted="found" if invented else "absent",
+        )
+        if invented:
+            raise _Inconclusive(messages.never_planted_found(self._where()))
+        return seen
+
+    def _call(self, action: str, function: Callable[[], T]) -> T:
+        try:
+            return function()
+        except (_Violation, _Inconclusive):
+            raise
+        except (Exception, SystemExit) as error:
+            if self._on_error is not None:
+                self._on_error(error)
+            raise _Inconclusive(
+                messages.adapter_error(
+                    self._where(), f"{action}()", type(error).__name__, _location(error)
+                )
+            ) from None
+
+    def _begin(self, event: str) -> None:
+        self.event = event
+        self.timeline.append({"step": len(self.timeline) + 1, "event": event})
+
+    def _where(self, seen: _Seen | None = None) -> dict[str, Any]:
+        where: dict[str, Any] = {"scenario": self.name, "event": self.event}
+        if self.timeline:
+            where["step"] = self.timeline[-1]["step"]
+        if self.store_name:
+            where["store"] = self.store_name
+            where["retrieval_path"] = f"{self.store_name}.search"
+        if seen is not None and seen.target_sources:
+            where["found_in"] = sorted(seen.target_sources)
+        return where
+
+
+def _location(error: BaseException) -> str | None:
+    """The file and line in the adapter that raised, without the message or the source line."""
+    frames = traceback.extract_tb(error.__traceback__)
+    outside = [f for f in frames if Path(f.filename).parent != Path(__file__).parent]
+    return f"{Path(outside[-1].filename).name}:{outside[-1].lineno}" if outside else None
