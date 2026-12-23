@@ -1,0 +1,6 @@
+[contextloss.keys]
+orders = "order_id"
+
+[[contextloss.allow]]
+path = "orders[*].carrier_note"
+reason = "Internal note, the model has no use for it"
