@@ -1,0 +1,26 @@
+# Local run notes and raw downloads, never released
+.hollowtrace-work/
+
+# Raw traces are opt-in and must stay local
+*.trace.jsonl
+.hollowtrace/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
