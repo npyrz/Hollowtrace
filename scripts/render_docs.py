@@ -292,8 +292,8 @@ def _cases_table(results: Results) -> str:
             "The right turn, tool and call ID. Repeated calls to the same tool stayed clean",
         ),
         "longmemeval-v2": (
-            f"{long['sessions']} sessions, {long['characters']:,} characters, planted secrets, "
-            "a SQLite store of ours",
+            f"{long['real_sessions']} real sessions and {long['copies_with_secrets']} copies with "
+            f"a planted secret, {long['characters']:,} characters, in a SQLite store of ours",
             f"The deleted secret never left the {_spoken(stayed)} and came back with "
             f"{_spoken(revived)}",
         ),

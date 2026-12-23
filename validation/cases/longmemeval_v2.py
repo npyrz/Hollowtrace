@@ -313,7 +313,8 @@ def run(case: Case) -> None:
         },
     )
     case.numbers = {
-        "sessions": len(sessions) + 2,
+        "real_sessions": len(sessions),
+        "copies_with_secrets": 2,
         "states": sum(len(s["states"]) for s in sessions) + 2 * len(donor["states"]),
         "characters": sum(len(text) for _, text in material.background)
         + len(material.target.text)
