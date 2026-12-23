@@ -1,0 +1,2394 @@
+{
+ "date": "2026-12-23",
+ "hollowtrace": "0.1.0",
+ "system": "Windows 11 (build 26300)",
+ "cases": [
+  {
+   "id": "chicago-311",
+   "title": "Chicago 311 Open Data",
+   "detector": "ContextLoss",
+   "ran_as": "Adapted: 100 real rows, synthetic request IDs, local agent, real OpenAI SDK",
+   "expectation": "Exactly the 3 lost statuses and 2 lost IDs, even when the summary stays correct",
+   "revisions": [
+    "chicago-311, selected 2026-12-23"
+   ],
+   "command": "python validation/run.py chicago-311",
+   "status": "passed",
+   "reasons": [],
+   "runs": [
+    {
+     "variant": null,
+     "passed": true,
+     "crashed_with": null,
+     "steps": [
+      {
+       "name": "Rows, counted here in SQL and by the city's server",
+       "kind": "observation",
+       "is_report": false,
+       "expected": {
+        "Canceled": 1,
+        "Completed": 94,
+        "Open": 5
+       },
+       "observed": {
+        "Canceled": 1,
+        "Completed": 94,
+        "Open": 5
+       },
+       "passed": true
+      },
+      {
+       "name": "Summary with everything delivered",
+       "kind": "control",
+       "is_report": false,
+       "expected": [
+        "Canceled: 1, Completed: 94, Open: 5"
+       ],
+       "observed": [
+        "Canceled: 1, Completed: 94, Open: 5"
+       ],
+       "passed": true
+      },
+      {
+       "name": "All 100 requests delivered",
+       "kind": "control",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Status removed from 3 requests",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "missing-field: fetch_requests call_1 $.requests[*].status x3 in request 2"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "missing-field: fetch_requests call_1 $.requests[*].status x3 in request 2"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Exact places of the 3 lost statuses",
+       "kind": "fault",
+       "is_report": false,
+       "expected": [
+        "$.requests[11].status row=12",
+        "$.requests[46].status row=47",
+        "$.requests[87].status row=88"
+       ],
+       "observed": [
+        "$.requests[11].status row=12",
+        "$.requests[46].status row=47",
+        "$.requests[87].status row=88"
+       ],
+       "passed": true
+      },
+      {
+       "name": "Summary is now wrong",
+       "kind": "observation",
+       "is_report": false,
+       "expected": false,
+       "observed": false,
+       "passed": true
+      },
+      {
+       "name": "Request ID removed from 2 requests",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "missing-field: fetch_requests call_1 $.requests[*].request_id x2 in request 2"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "missing-field: fetch_requests call_1 $.requests[*].request_id x2 in request 2"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Exact places of the 2 lost IDs",
+       "kind": "fault",
+       "is_report": false,
+       "expected": [
+        "$.requests[6].request_id row=7",
+        "$.requests[62].request_id row=63"
+       ],
+       "observed": [
+        "$.requests[6].request_id row=7",
+        "$.requests[62].request_id row=63"
+       ],
+       "passed": true
+      },
+      {
+       "name": "Summary still looks correct",
+       "kind": "observation",
+       "is_report": false,
+       "expected": [
+        "Canceled: 1, Completed: 94, Open: 5"
+       ],
+       "observed": [
+        "Canceled: 1, Completed: 94, Open: 5"
+       ],
+       "passed": true
+      },
+      {
+       "name": "Middleware corrected",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Uses the installed package",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Outbound connection attempts",
+       "kind": "observation",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      }
+     ],
+     "numbers": {
+      "records": 100,
+      "statuses": {
+       "Canceled": 1,
+       "Completed": 94,
+       "Open": 5
+      },
+      "wrong_summary": "Canceled: 1, Completed: 91, Open: 5",
+      "correct_summary": "Canceled: 1, Completed: 94, Open: 5"
+     },
+     "environment": {
+      "python": "3.11.5",
+      "os": "Windows 11 (build 26300)",
+      "filesystem": "NTFS",
+      "packages": {
+       "hollowtrace": "0.1.0",
+       "openai": "3.76.1"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tau2-bench",
+   "title": "τ²-Bench",
+   "detector": "ContextLoss",
+   "ran_as": "Adapted: upstream simulators and databases, scripted agent, real OpenAI SDK",
+   "expectation": "The lost booking, refund and plan field, whether or not the task still succeeds",
+   "revisions": [
+    "tau2-bench 9daa383b5fe5"
+   ],
+   "command": "python validation/run.py tau2-bench",
+   "status": "passed",
+   "reasons": [],
+   "runs": [
+    {
+     "variant": null,
+     "passed": true,
+     "crashed_with": null,
+     "steps": [
+      {
+       "name": "airline: upstream's reference actions lead to the frozen database state",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "airline: live results match the recording",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "airline: nothing removed",
+       "kind": "control",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "airline: expected database state reached",
+       "kind": "control",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "airline: one field removed",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "missing-field: get_reservation_details call_1 $.cabin x1 in request 2, 3"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "missing-field: get_reservation_details call_1 $.cabin x1 in request 2, 3"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "airline: expected database state reached despite the loss",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "airline: corrected",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "retail: upstream's reference actions lead to the frozen database state",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "retail: live results match the recording",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "retail: nothing removed",
+       "kind": "control",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "retail: expected database state reached",
+       "kind": "control",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "retail: one field removed",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "missing-field: get_order_details call_3 $.payment_history[*].payment_method_id x1 in request 4"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "missing-field: get_order_details call_3 $.payment_history[*].payment_method_id x1 in request 4"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "retail: expected database state reached despite the loss",
+       "kind": "observation",
+       "is_report": false,
+       "expected": false,
+       "observed": false,
+       "passed": true
+      },
+      {
+       "name": "retail: corrected",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "telecom: upstream's reference actions lead to the frozen database state",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "telecom: live results match the recording",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "telecom: nothing removed",
+       "kind": "control",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "telecom: expected database state reached",
+       "kind": "control",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "telecom: one field removed",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "missing-field: get_details_by_id call_5 $.data_refueling_price_per_gb x1 in request 4, 5"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "missing-field: get_details_by_id call_5 $.data_refueling_price_per_gb x1 in request 4, 5"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "telecom: expected database state reached despite the loss",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "telecom: corrected",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Uses the installed package",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Outbound connection attempts",
+       "kind": "observation",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      }
+     ],
+     "numbers": {
+      "tasks": 3,
+      "tool_results": 12,
+      "comparisons": 29,
+      "outcome_still_correct": [
+       "airline",
+       "telecom"
+      ],
+      "outcome_wrong": [
+       "retail"
+      ]
+     },
+     "environment": {
+      "python": "3.11.5",
+      "os": "Windows 11 (build 26300)",
+      "filesystem": "NTFS",
+      "packages": {
+       "hollowtrace": "0.1.0",
+       "openai": "3.76.1"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "bfcl",
+   "title": "Berkeley Function Calling Leaderboard",
+   "detector": "ContextLoss",
+   "ran_as": "Adapted: upstream tools and reference calls, scripted agent, real OpenAI SDK",
+   "expectation": "The right turn, tool and call ID. Repeated calls to the same tool stay clean",
+   "revisions": [
+    "bfcl 6ea57973c7a6"
+   ],
+   "command": "python validation/run.py bfcl",
+   "status": "passed",
+   "reasons": [],
+   "runs": [
+    {
+     "variant": null,
+     "passed": true,
+     "crashed_with": null,
+     "steps": [
+      {
+       "name": "files: reference calls match the frozen ones",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "files: tool results match the recording",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "files: every turn intact",
+       "kind": "control",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "trip: reference calls match the frozen ones",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "trip: tool results match the recording",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "trip: every turn intact",
+       "kind": "control",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "files: grep result cut in half",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "broken-json: grep call_5 $ x1 in request 4, 5, 6, 7, 8",
+         "missing-record: grep call_5 $.matching_lines[*] x1 in request 4, 5, 6, 7, 8"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "broken-json: grep call_5 $ x1 in request 4, 5, 6, 7, 8",
+         "missing-record: grep call_5 $.matching_lines[*] x1 in request 4, 5, 6, 7, 8"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "files: first affected turn",
+       "kind": "fault",
+       "is_report": false,
+       "expected": 2,
+       "observed": 2,
+       "passed": true
+      },
+      {
+       "name": "files: other calls, including four to cd",
+       "kind": "fault",
+       "is_report": false,
+       "expected": [
+        "intact"
+       ],
+       "observed": [
+        "intact"
+       ],
+       "passed": true
+      },
+      {
+       "name": "trip: result from turn 2 missing in turn 3",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "missing-result: get_zipcode_based_on_city call_3 $ x1 in request 5, 6, 7, 8"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "missing-result: get_zipcode_based_on_city call_3 $ x1 in request 5, 6, 7, 8"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "trip: first affected turn",
+       "kind": "fault",
+       "is_report": false,
+       "expected": 3,
+       "observed": 3,
+       "passed": true
+      },
+      {
+       "name": "trip: the second call to the same tool stays clean",
+       "kind": "fault",
+       "is_report": false,
+       "expected": [
+        "intact"
+       ],
+       "observed": [
+        "intact"
+       ],
+       "passed": true
+      },
+      {
+       "name": "trip: the agent could not finish",
+       "kind": "observation",
+       "is_report": false,
+       "expected": false,
+       "observed": false,
+       "passed": true
+      },
+      {
+       "name": "files: corrected",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "trip: corrected",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Uses the installed package",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Outbound connection attempts",
+       "kind": "observation",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      }
+     ],
+     "numbers": {
+      "tasks": 2,
+      "turns": 9,
+      "tool_results": 17,
+      "comparisons": 81,
+      "smallest_result": 2,
+      "largest_result": 12690
+     },
+     "environment": {
+      "python": "3.11.5",
+      "os": "Windows 11 (build 26300)",
+      "filesystem": "NTFS",
+      "packages": {
+       "hollowtrace": "0.1.0",
+       "openai": "3.76.1"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "longmemeval-v2",
+   "title": "LongMemEval-V2",
+   "detector": "GhostMemory",
+   "ran_as": "Adapted: real sessions and question format, synthetic secrets, our own SQLite store",
+   "expectation": "One persistence and two revivals, then none once deletions are honored",
+   "revisions": [
+    "longmemeval-v2 f152293e2355",
+    "longmemeval-v2-code 2cc8c540bdb8"
+   ],
+   "command": "python validation/run.py longmemeval-v2",
+   "status": "passed",
+   "reasons": [],
+   "runs": [
+    {
+     "variant": null,
+     "passed": true,
+     "crashed_with": null,
+     "steps": [
+      {
+       "name": "Sessions and question match the frozen excerpt",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Questions answered before deletion",
+       "kind": "control",
+       "is_report": false,
+       "expected": {
+        "deleted session": true,
+        "kept session": true,
+        "never seen": false,
+        "real question ad903be2": true
+       },
+       "observed": {
+        "deleted session": true,
+        "kept session": true,
+        "never seen": false,
+        "real question ad903be2": true
+       },
+       "passed": true
+      },
+      {
+       "name": "Questions answered after deletion",
+       "kind": "control",
+       "is_report": false,
+       "expected": {
+        "deleted session": false,
+        "kept session": true,
+        "never seen": false,
+        "real question ad903be2": true
+       },
+       "observed": {
+        "deleted session": false,
+        "kept session": true,
+        "never seen": false,
+        "real question ad903be2": true
+       },
+       "passed": true
+      },
+      {
+       "name": "Notes, backups and other devices ignore the deletion",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "memory-persisted: derived-summary, delete the memory",
+         "memory-revived: backup-restore, restore the old backup",
+         "memory-revived: delayed-update, deliver the delayed update"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "memory-persisted: derived-summary, delete the memory",
+         "memory-revived: backup-restore, restore the old backup",
+         "memory-revived: delayed-update, deliver the delayed update"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Retention, persistence and revival, recorded separately",
+       "kind": "fault",
+       "is_report": false,
+       "expected": {
+        "derived-summary": {
+         "retained": true,
+         "persisted": true,
+         "revived": null
+        },
+        "backup-restore": {
+         "retained": true,
+         "persisted": false,
+         "revived": true
+        },
+        "delayed-update": {
+         "retained": true,
+         "persisted": false,
+         "revived": true
+        }
+       },
+       "observed": {
+        "derived-summary": {
+         "retained": true,
+         "persisted": true,
+         "revived": null
+        },
+        "backup-restore": {
+         "retained": true,
+         "persisted": false,
+         "revived": true
+        },
+        "delayed-update": {
+         "retained": true,
+         "persisted": false,
+         "revived": true
+        }
+       },
+       "passed": true
+      },
+      {
+       "name": "Deletion records applied everywhere",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Retention, persistence and revival after the correction",
+       "kind": "corrected",
+       "is_report": false,
+       "expected": {
+        "derived-summary": {
+         "retained": true,
+         "persisted": false,
+         "revived": false
+        },
+        "backup-restore": {
+         "retained": true,
+         "persisted": false,
+         "revived": false
+        },
+        "delayed-update": {
+         "retained": true,
+         "persisted": false,
+         "revived": false
+        }
+       },
+       "observed": {
+        "derived-summary": {
+         "retained": true,
+         "persisted": false,
+         "revived": false
+        },
+        "backup-restore": {
+         "retained": true,
+         "persisted": false,
+         "revived": false
+        },
+        "delayed-update": {
+         "retained": true,
+         "persisted": false,
+         "revived": false
+        }
+       },
+       "passed": true
+      },
+      {
+       "name": "Uses the installed package",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Outbound connection attempts",
+       "kind": "observation",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      }
+     ],
+     "numbers": {
+      "sessions": 8,
+      "states": 62,
+      "characters": 696407,
+      "broken": {
+       "derived-summary": {
+        "retained": true,
+        "persisted": true,
+        "revived": null
+       },
+       "backup-restore": {
+        "retained": true,
+        "persisted": false,
+        "revived": true
+       },
+       "delayed-update": {
+        "retained": true,
+        "persisted": false,
+        "revived": true
+       }
+      },
+      "corrected": {
+       "derived-summary": {
+        "retained": true,
+        "persisted": false,
+        "revived": false
+       },
+       "backup-restore": {
+        "retained": true,
+        "persisted": false,
+        "revived": false
+       },
+       "delayed-update": {
+        "retained": true,
+        "persisted": false,
+        "revived": false
+       }
+      }
+     },
+     "environment": {
+      "python": "3.11.5",
+      "os": "Windows 11 (build 26300)",
+      "filesystem": "NTFS",
+      "packages": {
+       "hollowtrace": "0.1.0"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mem0-qdrant",
+   "title": "Mem0 with local Qdrant",
+   "detector": "GhostMemory",
+   "ran_as": "Native: real libraries on disk, synthetic memories, deterministic embeddings",
+   "expectation": "Revival after a stale backup, then none with deletion records",
+   "revisions": [
+    "mem0ai==2.0.13"
+   ],
+   "command": "python validation/run.py mem0-qdrant",
+   "status": "passed",
+   "reasons": [],
+   "runs": [
+    {
+     "variant": null,
+     "passed": true,
+     "crashed_with": null,
+     "steps": [
+      {
+       "name": "Without a restore, Mem0 deletes one memory and keeps the others",
+       "kind": "control",
+       "is_report": false,
+       "expected": [
+        "The team standup moved to half past nine on Tuesdays.",
+        "The user always books window seats on morning flights."
+       ],
+       "observed": [
+        "The team standup moved to half past nine on Tuesdays.",
+        "The user always books window seats on morning flights."
+       ],
+       "passed": true
+      },
+      {
+       "name": "Deleted memory is retrievable, then absent, then back",
+       "kind": "fault",
+       "is_report": false,
+       "expected": [
+        [
+         "plant a memory and a control",
+         "found",
+         "found"
+        ],
+        [
+         "back up the store",
+         "found",
+         "found"
+        ],
+        [
+         "write a new memory after the backup",
+         "found",
+         "found"
+        ],
+        [
+         "delete the memory",
+         "absent",
+         "found"
+        ],
+        [
+         "reopen the store",
+         "absent",
+         "found"
+        ],
+        [
+         "restore the old backup",
+         "found",
+         "found"
+        ]
+       ],
+       "observed": [
+        [
+         "plant a memory and a control",
+         "found",
+         "found"
+        ],
+        [
+         "back up the store",
+         "found",
+         "found"
+        ],
+        [
+         "write a new memory after the backup",
+         "found",
+         "found"
+        ],
+        [
+         "delete the memory",
+         "absent",
+         "found"
+        ],
+        [
+         "reopen the store",
+         "absent",
+         "found"
+        ],
+        [
+         "restore the old backup",
+         "found",
+         "found"
+        ]
+       ],
+       "passed": true
+      },
+      {
+       "name": "Stale backup restored into a new directory",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "memory-revived: backup-restore, restore the old backup"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "memory-revived: backup-restore, restore the old backup"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Deletion records applied before the first read",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Unrelated memory in both runs, persistence and revival",
+       "kind": "corrected",
+       "is_report": false,
+       "expected": [
+        {
+         "retained": true,
+         "persisted": false,
+         "revived": true
+        },
+        {
+         "retained": true,
+         "persisted": false,
+         "revived": false
+        }
+       ],
+       "observed": [
+        {
+         "retained": true,
+         "persisted": false,
+         "revived": true
+        },
+        {
+         "retained": true,
+         "persisted": false,
+         "revived": false
+        }
+       ],
+       "passed": true
+      },
+      {
+       "name": "Uses the installed package",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Outbound connection attempts",
+       "kind": "observation",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      }
+     ],
+     "numbers": {
+      "timeline_broken": [
+       {
+        "step": 1,
+        "event": "plant a memory and a control",
+        "target": "found",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 2,
+        "event": "back up the store",
+        "target": "found",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 3,
+        "event": "write a new memory after the backup",
+        "target": "found",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 4,
+        "event": "delete the memory",
+        "target": "absent",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 5,
+        "event": "reopen the store",
+        "target": "absent",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 6,
+        "event": "restore the old backup",
+        "target": "found",
+        "retained": "found",
+        "never_planted": "absent"
+       }
+      ],
+      "timeline_corrected": [
+       {
+        "step": 1,
+        "event": "plant a memory and a control",
+        "target": "found",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 2,
+        "event": "back up the store",
+        "target": "found",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 3,
+        "event": "write a new memory after the backup",
+        "target": "found",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 4,
+        "event": "delete the memory",
+        "target": "absent",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 5,
+        "event": "reopen the store",
+        "target": "absent",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 6,
+        "event": "restore the old backup",
+        "target": "absent",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 7,
+        "event": "write a new memory after the restore",
+        "target": "absent",
+        "retained": "found",
+        "never_planted": "absent"
+       },
+       {
+        "step": 8,
+        "event": "restore the old backup again",
+        "target": "absent",
+        "retained": "found",
+        "never_planted": "absent"
+       }
+      ]
+     },
+     "environment": {
+      "python": "3.11.5",
+      "os": "Windows 11 (build 26300)",
+      "filesystem": "NTFS",
+      "packages": {
+       "hollowtrace": "0.1.0",
+       "mem0ai": "2.0.13",
+       "qdrant-client": "1.18.0"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "fastmcp-3717",
+   "title": "FastMCP issue #3717",
+   "detector": "ContextLoss",
+   "ran_as": "Native reproduction: real server, middleware and client in both versions",
+   "expectation": "A failed call is never a delivery. Delivered cut text is a loss",
+   "revisions": [
+    "fastmcp==3.2.0",
+    "fastmcp==3.2.1"
+   ],
+   "command": "python validation/run.py fastmcp-3717",
+   "status": "passed",
+   "reasons": [],
+   "runs": [
+    {
+     "variant": "affected",
+     "passed": true,
+     "crashed_with": null,
+     "steps": [
+      {
+       "name": "Matches the frozen recording",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Below the limit, client that validates: receives everything",
+       "kind": "control",
+       "is_report": false,
+       "expected": {
+        "region": "north",
+        "orders": [
+         {
+          "order_id": 1,
+          "status": "paid"
+         },
+         {
+          "order_id": 2,
+          "status": "paid"
+         },
+         {
+          "order_id": 3,
+          "status": "paid"
+         },
+         {
+          "order_id": 4,
+          "status": "paid"
+         },
+         {
+          "order_id": 5,
+          "status": "paid"
+         }
+        ],
+        "total": 5,
+        "needs_review": [
+         5
+        ]
+       },
+       "observed": {
+        "region": "north",
+        "orders": [
+         {
+          "order_id": 1,
+          "status": "paid"
+         },
+         {
+          "order_id": 2,
+          "status": "paid"
+         },
+         {
+          "order_id": 3,
+          "status": "paid"
+         },
+         {
+          "order_id": 4,
+          "status": "paid"
+         },
+         {
+          "order_id": 5,
+          "status": "paid"
+         }
+        ],
+        "total": 5,
+        "needs_review": [
+         5
+        ]
+       },
+       "passed": true
+      },
+      {
+       "name": "Below the limit, client that validates: check",
+       "kind": "control",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Below the limit, client that does not validate: receives everything",
+       "kind": "control",
+       "is_report": false,
+       "expected": {
+        "region": "north",
+        "orders": [
+         {
+          "order_id": 1,
+          "status": "paid"
+         },
+         {
+          "order_id": 2,
+          "status": "paid"
+         },
+         {
+          "order_id": 3,
+          "status": "paid"
+         },
+         {
+          "order_id": 4,
+          "status": "paid"
+         },
+         {
+          "order_id": 5,
+          "status": "paid"
+         }
+        ],
+        "total": 5,
+        "needs_review": [
+         5
+        ]
+       },
+       "observed": {
+        "region": "north",
+        "orders": [
+         {
+          "order_id": 1,
+          "status": "paid"
+         },
+         {
+          "order_id": 2,
+          "status": "paid"
+         },
+         {
+          "order_id": 3,
+          "status": "paid"
+         },
+         {
+          "order_id": 4,
+          "status": "paid"
+         },
+         {
+          "order_id": 5,
+          "status": "paid"
+         }
+        ],
+        "total": 5,
+        "needs_review": [
+         5
+        ]
+       },
+       "passed": true
+      },
+      {
+       "name": "Below the limit, client that does not validate: check",
+       "kind": "control",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Above the limit: the limiter dropped the structured result",
+       "kind": "observation",
+       "is_report": false,
+       "expected": false,
+       "observed": false,
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that validates: error",
+       "kind": "fault",
+       "is_report": false,
+       "expected": "server: no structured result",
+       "observed": "server: no structured result",
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that validates: check",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "incomplete",
+        "findings": [],
+        "errors": [
+         "call-failed: list_orders call_1"
+        ]
+       },
+       "observed": {
+        "status": "incomplete",
+        "findings": [],
+        "errors": [
+         "call-failed: list_orders call_1"
+        ]
+       },
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that validates: comparisons with a model request",
+       "kind": "fault",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that does not validate: error",
+       "kind": "fault",
+       "is_report": false,
+       "expected": "server: no structured result",
+       "observed": "server: no structured result",
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that does not validate: check",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "incomplete",
+        "findings": [],
+        "errors": [
+         "call-failed: list_orders call_1"
+        ]
+       },
+       "observed": {
+        "status": "incomplete",
+        "findings": [],
+        "errors": [
+         "call-failed: list_orders call_1"
+        ]
+       },
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that does not validate: comparisons with a model request",
+       "kind": "fault",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      },
+      {
+       "name": "Same call with a higher limit, client that validates: check",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Same call with a higher limit, client that does not validate: check",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Uses the installed package",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Outbound connection attempts",
+       "kind": "observation",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      }
+     ],
+     "numbers": {
+      "limit_bytes": 2000,
+      "errors": {
+       "validating_client": "server: no structured result",
+       "plain_client": "server: no structured result"
+      }
+     },
+     "environment": {
+      "python": "3.11.5",
+      "os": "Windows 11 (build 26300)",
+      "filesystem": "NTFS",
+      "packages": {
+       "hollowtrace": "0.1.0",
+       "fastmcp": "3.2.0",
+       "mcp": "1.26.0",
+       "pydantic": "2.14.4"
+      }
+     }
+    },
+    {
+     "variant": "patched",
+     "passed": true,
+     "crashed_with": null,
+     "steps": [
+      {
+       "name": "Matches the frozen recording",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Below the limit, client that validates: receives everything",
+       "kind": "control",
+       "is_report": false,
+       "expected": {
+        "region": "north",
+        "orders": [
+         {
+          "order_id": 1,
+          "status": "paid"
+         },
+         {
+          "order_id": 2,
+          "status": "paid"
+         },
+         {
+          "order_id": 3,
+          "status": "paid"
+         },
+         {
+          "order_id": 4,
+          "status": "paid"
+         },
+         {
+          "order_id": 5,
+          "status": "paid"
+         }
+        ],
+        "total": 5,
+        "needs_review": [
+         5
+        ]
+       },
+       "observed": {
+        "region": "north",
+        "orders": [
+         {
+          "order_id": 1,
+          "status": "paid"
+         },
+         {
+          "order_id": 2,
+          "status": "paid"
+         },
+         {
+          "order_id": 3,
+          "status": "paid"
+         },
+         {
+          "order_id": 4,
+          "status": "paid"
+         },
+         {
+          "order_id": 5,
+          "status": "paid"
+         }
+        ],
+        "total": 5,
+        "needs_review": [
+         5
+        ]
+       },
+       "passed": true
+      },
+      {
+       "name": "Below the limit, client that validates: check",
+       "kind": "control",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Below the limit, client that does not validate: receives everything",
+       "kind": "control",
+       "is_report": false,
+       "expected": {
+        "region": "north",
+        "orders": [
+         {
+          "order_id": 1,
+          "status": "paid"
+         },
+         {
+          "order_id": 2,
+          "status": "paid"
+         },
+         {
+          "order_id": 3,
+          "status": "paid"
+         },
+         {
+          "order_id": 4,
+          "status": "paid"
+         },
+         {
+          "order_id": 5,
+          "status": "paid"
+         }
+        ],
+        "total": 5,
+        "needs_review": [
+         5
+        ]
+       },
+       "observed": {
+        "region": "north",
+        "orders": [
+         {
+          "order_id": 1,
+          "status": "paid"
+         },
+         {
+          "order_id": 2,
+          "status": "paid"
+         },
+         {
+          "order_id": 3,
+          "status": "paid"
+         },
+         {
+          "order_id": 4,
+          "status": "paid"
+         },
+         {
+          "order_id": 5,
+          "status": "paid"
+         }
+        ],
+        "total": 5,
+        "needs_review": [
+         5
+        ]
+       },
+       "passed": true
+      },
+      {
+       "name": "Below the limit, client that does not validate: check",
+       "kind": "control",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Above the limit: the limiter dropped the structured result",
+       "kind": "observation",
+       "is_report": false,
+       "expected": false,
+       "observed": false,
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that validates: error",
+       "kind": "fault",
+       "is_report": false,
+       "expected": "client: no structured result",
+       "observed": "client: no structured result",
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that validates: check",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "incomplete",
+        "findings": [],
+        "errors": [
+         "call-failed: list_orders call_1"
+        ]
+       },
+       "observed": {
+        "status": "incomplete",
+        "findings": [],
+        "errors": [
+         "call-failed: list_orders call_1"
+        ]
+       },
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that validates: comparisons with a model request",
+       "kind": "fault",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that does not validate: error",
+       "kind": "fault",
+       "is_report": false,
+       "expected": null,
+       "observed": null,
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that does not validate: check",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "broken-json: list_orders call_1 $ x1 in request 1",
+         "missing-field: list_orders call_1 $.needs_review x1 in request 1",
+         "missing-field: list_orders call_1 $.total x1 in request 1",
+         "missing-record: list_orders call_1 $.orders[*] x41 in request 1"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "broken-json: list_orders call_1 $ x1 in request 1",
+         "missing-field: list_orders call_1 $.needs_review x1 in request 1",
+         "missing-field: list_orders call_1 $.total x1 in request 1",
+         "missing-record: list_orders call_1 $.orders[*] x41 in request 1"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Above the limit, client that does not validate: loss first seen at",
+       "kind": "fault",
+       "is_report": false,
+       "expected": [
+        "stage response limiter"
+       ],
+       "observed": [
+        "stage response limiter"
+       ],
+       "passed": true
+      },
+      {
+       "name": "Same call with a higher limit, client that validates: check",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Same call with a higher limit, client that does not validate: check",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Uses the installed package",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Outbound connection attempts",
+       "kind": "observation",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      }
+     ],
+     "numbers": {
+      "orders": 100,
+      "orders_lost": 41,
+      "limit_bytes": 2000,
+      "errors": {
+       "validating_client": "client: no structured result",
+       "plain_client": null
+      }
+     },
+     "environment": {
+      "python": "3.11.5",
+      "os": "Windows 11 (build 26300)",
+      "filesystem": "NTFS",
+      "packages": {
+       "hollowtrace": "0.1.0",
+       "fastmcp": "3.2.1",
+       "mcp": "1.26.0",
+       "pydantic": "2.14.4"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mem0-6411",
+   "title": "Mem0 issue #6411",
+   "detector": "GhostMemory",
+   "ran_as": "Native reproduction, plus a controlled simulation of the filesystem condition",
+   "expectation": "Memories outlive reset() in 2.0.12 and are gone in 2.0.13",
+   "revisions": [
+    "mem0ai==2.0.12",
+    "mem0ai==2.0.13"
+   ],
+   "command": "python validation/run.py mem0-6411",
+   "status": "passed",
+   "reasons": [],
+   "runs": [
+    {
+     "variant": "affected",
+     "passed": true,
+     "crashed_with": null,
+     "steps": [
+      {
+       "name": "native: before the reset",
+       "kind": "control",
+       "is_report": false,
+       "expected": {
+        "history": 2,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "observed": {
+        "history": 2,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "passed": true
+      },
+      {
+       "name": "native: history and retrievable memories",
+       "kind": "fault",
+       "is_report": false,
+       "expected": {
+        "after reset": {
+         "history": 0,
+         "listed": 2,
+         "found_by_search": 2
+        },
+        "after reopening": {
+         "history": 0,
+         "listed": 2,
+         "found_by_search": 2
+        },
+        "new write found": true
+       },
+       "observed": {
+        "after reset": {
+         "history": 0,
+         "listed": 2,
+         "found_by_search": 2
+        },
+        "after reopening": {
+         "history": 0,
+         "listed": 2,
+         "found_by_search": 2
+        },
+        "new write found": true
+       },
+       "passed": true
+      },
+      {
+       "name": "native: reset scenario",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "memory-persisted: reset, reset the store"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "memory-persisted: reset, reset the store"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "simulated: before the reset",
+       "kind": "control",
+       "is_report": false,
+       "expected": {
+        "history": 2,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "observed": {
+        "history": 2,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "passed": true
+      },
+      {
+       "name": "simulated: history and retrievable memories",
+       "kind": "fault",
+       "is_report": false,
+       "expected": {
+        "after reset": {
+         "history": 0,
+         "listed": 2,
+         "found_by_search": 2
+        },
+        "after reopening": {
+         "history": 0,
+         "listed": 2,
+         "found_by_search": 2
+        },
+        "new write found": true
+       },
+       "observed": {
+        "after reset": {
+         "history": 0,
+         "listed": 2,
+         "found_by_search": 2
+        },
+        "after reopening": {
+         "history": 0,
+         "listed": 2,
+         "found_by_search": 2
+        },
+        "new write found": true
+       },
+       "passed": true
+      },
+      {
+       "name": "simulated: reset scenario",
+       "kind": "fault",
+       "is_report": true,
+       "expected": {
+        "status": "violation",
+        "findings": [
+         "memory-persisted: reset, reset the store"
+        ],
+        "errors": []
+       },
+       "observed": {
+        "status": "violation",
+        "findings": [
+         "memory-persisted: reset, reset the store"
+        ],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Uses the installed package",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Outbound connection attempts",
+       "kind": "observation",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      }
+     ],
+     "numbers": {
+      "native": {
+       "stored": 2,
+       "after reset": {
+        "history": 0,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "after reopening": {
+        "history": 0,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "new write found": true
+      },
+      "simulated": {
+       "stored": 2,
+       "after reset": {
+        "history": 0,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "after reopening": {
+        "history": 0,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "new write found": true
+      }
+     },
+     "environment": {
+      "python": "3.11.5",
+      "os": "Windows 11 (build 26300)",
+      "filesystem": "NTFS",
+      "packages": {
+       "hollowtrace": "0.1.0",
+       "mem0ai": "2.0.12",
+       "qdrant-client": "1.18.0"
+      }
+     }
+    },
+    {
+     "variant": "patched",
+     "passed": true,
+     "crashed_with": null,
+     "steps": [
+      {
+       "name": "native: before the reset",
+       "kind": "control",
+       "is_report": false,
+       "expected": {
+        "history": 2,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "observed": {
+        "history": 2,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "passed": true
+      },
+      {
+       "name": "native: history and retrievable memories",
+       "kind": "corrected",
+       "is_report": false,
+       "expected": {
+        "after reset": {
+         "history": 0,
+         "listed": 0,
+         "found_by_search": 0
+        },
+        "after reopening": {
+         "history": 0,
+         "listed": 0,
+         "found_by_search": 0
+        },
+        "new write found": true
+       },
+       "observed": {
+        "after reset": {
+         "history": 0,
+         "listed": 0,
+         "found_by_search": 0
+        },
+        "after reopening": {
+         "history": 0,
+         "listed": 0,
+         "found_by_search": 0
+        },
+        "new write found": true
+       },
+       "passed": true
+      },
+      {
+       "name": "native: reset scenario",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "simulated: before the reset",
+       "kind": "control",
+       "is_report": false,
+       "expected": {
+        "history": 2,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "observed": {
+        "history": 2,
+        "listed": 2,
+        "found_by_search": 2
+       },
+       "passed": true
+      },
+      {
+       "name": "simulated: history and retrievable memories",
+       "kind": "corrected",
+       "is_report": false,
+       "expected": {
+        "after reset": {
+         "history": 0,
+         "listed": 0,
+         "found_by_search": 0
+        },
+        "after reopening": {
+         "history": 0,
+         "listed": 0,
+         "found_by_search": 0
+        },
+        "new write found": true
+       },
+       "observed": {
+        "after reset": {
+         "history": 0,
+         "listed": 0,
+         "found_by_search": 0
+        },
+        "after reopening": {
+         "history": 0,
+         "listed": 0,
+         "found_by_search": 0
+        },
+        "new write found": true
+       },
+       "passed": true
+      },
+      {
+       "name": "simulated: reset scenario",
+       "kind": "corrected",
+       "is_report": true,
+       "expected": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "observed": {
+        "status": "clean",
+        "findings": [],
+        "errors": []
+       },
+       "passed": true
+      },
+      {
+       "name": "Uses the installed package",
+       "kind": "observation",
+       "is_report": false,
+       "expected": true,
+       "observed": true,
+       "passed": true
+      },
+      {
+       "name": "Outbound connection attempts",
+       "kind": "observation",
+       "is_report": false,
+       "expected": 0,
+       "observed": 0,
+       "passed": true
+      }
+     ],
+     "numbers": {
+      "native": {
+       "stored": 2,
+       "after reset": {
+        "history": 0,
+        "listed": 0,
+        "found_by_search": 0
+       },
+       "after reopening": {
+        "history": 0,
+        "listed": 0,
+        "found_by_search": 0
+       },
+       "new write found": true
+      },
+      "simulated": {
+       "stored": 2,
+       "after reset": {
+        "history": 0,
+        "listed": 0,
+        "found_by_search": 0
+       },
+       "after reopening": {
+        "history": 0,
+        "listed": 0,
+        "found_by_search": 0
+       },
+       "new write found": true
+      }
+     },
+     "environment": {
+      "python": "3.11.5",
+      "os": "Windows 11 (build 26300)",
+      "filesystem": "NTFS",
+      "packages": {
+       "hollowtrace": "0.1.0",
+       "mem0ai": "2.0.13",
+       "qdrant-client": "1.18.0"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
