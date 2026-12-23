@@ -434,6 +434,16 @@ These numbers belong to their authors and the systems they tested.
 | [Examples](examples/README.md) | Complete checks that you can break and fix |
 | [Validation](validation/README.md) | Run the seven public cases |
 
+## What's next
+
+These are the known gaps, in the order we would like to close them. There are no dates. If one of them
+matters to you, [open an issue](https://github.com/npyrz/hollowtrace/issues).
+
+- **macOS.** Run every check there, as on Windows and Linux.
+- **A package on PyPI,** so that installing does not need Git.
+- **Examples for more memory stores.** Today there is one, for SQLite.
+- **More request formats,** beyond OpenAI, Anthropic and the neutral one.
+
 ## Contributing
 
 A good first contribution is [an adapter for a memory store you use](docs/memory-stores.md#contribute-an-adapter).

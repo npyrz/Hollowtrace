@@ -3,7 +3,7 @@
 Hollowtrace follows [semantic versioning](https://semver.org). Before 1.0, a minor version can change
 the Python API. The JSON report has its own `schema_version`.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-23)
 
 First version.
 
