@@ -1,0 +1,349 @@
+"""The ``hollowtrace`` command.
+
+Exit codes: 0 clean, 1 confirmed violation, 2 invalid input or incomplete run.
+Reports go to stdout. Everything else, including output from your own code, goes to stderr.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import sys
+import traceback
+from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, NoReturn
+
+from hollowtrace import __version__
+from hollowtrace.contextloss import (
+    Allow,
+    ContextPolicy,
+    ContextRecorder,
+    PolicyError,
+    TraceError,
+    check_events,
+    load_policy,
+    read_trace,
+)
+from hollowtrace.contextloss.requests import read_request
+from hollowtrace.ghostmemory import DEFAULT_SCENARIOS, SCENARIOS, check_memory
+from hollowtrace.render import render
+from hollowtrace.report import EXIT_INCOMPLETE, Problem, Report
+from hollowtrace.targets import TargetError, call_target, describe_error, load_target, split_target
+from hollowtrace.terminal import Terminal
+
+_EXIT_CODES = "exit codes: 0 clean, 1 confirmed violation, 2 invalid input or incomplete run"
+
+
+def main(arguments: Sequence[str] | None = None) -> int:
+    """Run the command line and return the exit code."""
+    parser = _parser()
+    options = parser.parse_args(arguments)
+    if options.command is None:
+        parser.print_help(sys.stderr)
+        return EXIT_INCOMPLETE
+    try:
+        return int(options.run(options))
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
+    except Exception as error:
+        # Python would exit with 1 here, which CI would read as a confirmed violation.
+        _debug(options, error)
+        print(
+            f"hollowtrace hit an internal error ({type(error).__name__}). This is a bug in "
+            "Hollowtrace, not a finding. Rerun with --debug for a traceback.",
+            file=sys.stderr,
+        )
+        return EXIT_INCOMPLETE
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="hollowtrace",
+        description="Find what your AI agent lost, and what it should have forgotten.",
+        epilog=f"start here: hollowtrace demo\n{_EXIT_CODES}",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--version", action="version", version=f"hollowtrace {__version__}")
+    commands = parser.add_subparsers(dest="command", metavar="COMMAND", title="commands")
+    _add_demo(commands)
+    _add_contextloss(commands)
+    _add_ghostmemory(commands)
+    return parser
+
+
+def _add_demo(commands: Any) -> None:
+    demo = commands.add_parser(
+        "demo",
+        help="see both failures and both fixes on synthetic data",
+        description="Reproduce both failures on synthetic data, then show the fixes hold.\n"
+        "Runs locally in about a second. No account, model, or network needed.",
+        epilog="exit codes: 0 every expected failure and fix was observed, 2 otherwise",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    demo.add_argument(
+        "part", nargs="?", choices=["contextloss", "ghostmemory"], help="show only one of them"
+    )
+    demo.add_argument("--json", action="store_true", help="print the underlying reports as JSON")
+    demo.set_defaults(run=_run_demo)
+
+
+def _add_contextloss(commands: Any) -> None:
+    check = commands.add_parser(
+        "contextloss",
+        help="find what was dropped between a tool result and the model request",
+        description="Compare what a tool returned with what the next model request carried.",
+        epilog=f"""examples:
+  hollowtrace contextloss agent_check.py:run --key orders=order_id
+  hollowtrace contextloss saved.trace.jsonl --json
+  hollowtrace contextloss --result result.json --request request.json
+
+{_EXIT_CODES}""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    check.add_argument(
+        "target",
+        nargs="?",
+        metavar="TARGET",
+        help="a function that runs your agent with a recorder (file.py:function), "
+        "or a saved trace file",
+    )
+    pair = check.add_argument_group("compare one saved pair instead")
+    pair.add_argument("--result", type=Path, metavar="FILE", help="the raw tool result as JSON")
+    pair.add_argument("--request", type=Path, metavar="FILE", help="the model request body as JSON")
+    pair.add_argument("--call-id", metavar="ID", help="needed if the request has several outputs")
+    policy = check.add_argument_group("policy")
+    policy.add_argument(
+        "--key",
+        action="append",
+        default=[],
+        metavar="PATH=FIELD",
+        help="match records by this field, for example orders=order_id "
+        "(use FIELD,FIELD for a combined key)",
+    )
+    policy.add_argument(
+        "--allow",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="accept that this field is missing, for example 'orders[*].internal_note'",
+    )
+    policy.add_argument(
+        "--history",
+        choices=["paired", "all", "first"],
+        help="how long results must stay in later requests: while their call is present "
+        "(paired, the default), always (all), or only in the first request (first)",
+    )
+    policy.add_argument(
+        "--ignore-uncaptured",
+        action="store_true",
+        help="accept tool outputs whose raw result was not recorded",
+    )
+    policy.add_argument(
+        "--config", type=Path, metavar="FILE", help="read the [contextloss] table of a TOML file"
+    )
+    _add_output(check)
+    check.add_argument(
+        "--show-keys",
+        action="store_true",
+        help="print record keys such as order numbers; they come from your data",
+    )
+    check.set_defaults(run=_run_contextloss)
+
+
+def _add_ghostmemory(commands: Any) -> None:
+    check = commands.add_parser(
+        "ghostmemory",
+        help="check that deleted memories stay deleted",
+        description="Delete a synthetic memory through your store, then look for it after a\n"
+        "summary, a restored backup and a delayed update. Uses fresh temporary files only.",
+        epilog=f"""example:
+  hollowtrace ghostmemory my_store.py:open_store
+
+{_EXIT_CODES}""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    check.add_argument(
+        "target", metavar="TARGET", help="a function that opens your store (file.py:function)"
+    )
+    check.add_argument(
+        "--scenario",
+        action="append",
+        choices=SCENARIOS,
+        metavar="NAME",
+        help=f"run only this scenario; repeat for more. One of {', '.join(SCENARIOS)}. "
+        "All but reset run by default",
+    )
+    check.add_argument(
+        "--work-dir", type=Path, metavar="DIR", help="create the test files in this new directory"
+    )
+    check.add_argument(
+        "--keep-files", action="store_true", help="keep the test files for debugging"
+    )
+    _add_output(check)
+    check.set_defaults(run=_run_ghostmemory)
+
+
+def _add_output(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--json", action="store_true", help="print the report as versioned JSON")
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="print full tracebacks from your code to stderr; they may contain raw data",
+    )
+
+
+def _run_demo(options: argparse.Namespace) -> int:
+    from hollowtrace.demo.tour import run_demo
+
+    installed = Path(sys.argv[0]).name != "__main__.py"
+    command = "hollowtrace" if installed else "python -m hollowtrace"
+    return run_demo(options.part, as_json=options.json, stream=sys.stdout, command=command)
+
+
+def _run_contextloss(options: argparse.Namespace) -> int:
+    target = options.target or "saved pair"
+    try:
+        policy = _policy(options)
+    except PolicyError as error:
+        return _refuse(options, "contextloss", target, "invalid-policy", str(error))
+    pair = options.result is not None or options.request is not None
+    if pair == (options.target is not None):
+        return _refuse(
+            options,
+            "contextloss",
+            target,
+            "invalid-input",
+            "Give either a TARGET or both --result and --request",
+        )
+    try:
+        if pair:
+            report = _check_pair(options, policy)
+        elif split_target(options.target):
+            report = _check_function(options, policy)
+        else:
+            report = check_events(read_trace(Path(options.target)), policy, target=target)
+    except TraceError as error:
+        return _refuse(
+            options, "contextloss", target, "invalid-trace", f"Cannot use this trace: {error}"
+        )
+    except TargetError as error:
+        _debug(options, error.cause)
+        return _refuse(options, "contextloss", target, "invalid-target", f"Cannot run it: {error}")
+    return _finish(options, report)
+
+
+def _check_function(options: argparse.Namespace, policy: ContextPolicy) -> Report:
+    """Run the agent with a recorder. Its own prints go to stderr so stdout stays a report."""
+    recorder = ContextRecorder()
+    failure: Problem | None = None
+    with contextlib.redirect_stdout(sys.stderr):
+        function = load_target(options.target)
+        try:
+            call_target(function, recorder)
+        except (Exception, SystemExit) as error:
+            _debug(options, error)
+            failure = Problem(
+                "target-error",
+                f"Your function raised {describe_error(error)}",
+                "Fix the error, or rerun with --debug to see the full traceback.",
+            )
+    report = recorder.check(policy, target=options.target)
+    return replace(report, errors=(failure, *report.errors)) if failure else report
+
+
+def _check_pair(options: argparse.Namespace, policy: ContextPolicy) -> Report:
+    if options.result is None or options.request is None:
+        raise TraceError("both --result and --request are needed")
+    recorder = ContextRecorder()
+    body = _read_json(options.request)
+    view = read_request(body)
+    call_ids = sorted({output.call_id for output in view.outputs}) if view else []
+    call_id = options.call_id
+    if call_id is None:
+        if len(call_ids) > 1:
+            raise TraceError(
+                f"the request has {len(call_ids)} tool outputs, so choose one with --call-id"
+            )
+        call_id = call_ids[0] if call_ids else "call"
+    recorder.tool_result(call_id, _read_json(options.result), tool=options.result.stem)
+    recorder.request(body)
+    # Only one result was given, so the request's other outputs are out of scope here.
+    return recorder.check(replace(policy, ignore_uncaptured=True), target=options.request.name)
+
+
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise TraceError(f"{path.name} cannot be read ({type(error).__name__})") from None
+    except (ValueError, RecursionError):
+        raise TraceError(f"{path.name} is not valid UTF-8 JSON") from None
+
+
+def _policy(options: argparse.Namespace) -> ContextPolicy:
+    """Combine a config file with command-line settings. The command line wins."""
+    base = load_policy(options.config) if options.config else ContextPolicy()
+    keys = dict(base.keys)
+    for text in options.key:
+        path, separator, names = text.rpartition("=")
+        if not separator or not path or not names:
+            raise PolicyError(f"--key {text} should look like orders=order_id")
+        keys[path] = [name.strip() for name in names.split(",")]
+    allow = [Allow(path, reason="allowed on the command line") for path in options.allow]
+    return ContextPolicy(
+        keys=keys,
+        allow=(*base.allow, *allow),
+        history=options.history or base.history,
+        ignore_uncaptured=options.ignore_uncaptured or base.ignore_uncaptured,
+    )
+
+
+def _run_ghostmemory(options: argparse.Namespace) -> int:
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            open_store = load_target(options.target)
+            report = check_memory(
+                open_store,
+                scenarios=options.scenario or DEFAULT_SCENARIOS,
+                work_dir=options.work_dir,
+                keep_files=options.keep_files,
+                target=options.target,
+                on_error=lambda error: _debug(options, error),
+            )
+    except TargetError as error:
+        _debug(options, error.cause)
+        return _refuse(
+            options, "ghostmemory", options.target, "invalid-target", f"Cannot run it: {error}"
+        )
+    if options.keep_files and "work_dir" in report.details:
+        print(f"test files kept in {report.details['work_dir']}", file=sys.stderr)
+    return _finish(options, report)
+
+
+def _refuse(options: argparse.Namespace, check: str, target: str, code: str, message: str) -> int:
+    """Report unusable input in the same format as any other result."""
+    fix = f"See hollowtrace {check} --help."
+    return _finish(options, Report(check, target, errors=(Problem(code, message, fix),)))
+
+
+def _finish(options: argparse.Namespace, report: Report) -> int:
+    show_keys = getattr(options, "show_keys", False)
+    if options.json:
+        print(report.to_json(show_keys=show_keys))
+    else:
+        print(render(report, Terminal.for_stream(sys.stdout), show_keys=show_keys), end="")
+    return report.exit_code
+
+
+def _debug(options: argparse.Namespace, error: BaseException | None) -> None:
+    if getattr(options, "debug", False) and error is not None:
+        traceback.print_exception(error, file=sys.stderr)
+
+
+def run() -> NoReturn:
+    """Entry point for ``python -m hollowtrace``."""
+    raise SystemExit(main())

@@ -106,11 +106,15 @@ class ContextPolicy:
             raise PolicyError(f"history must be one of {', '.join(get_args(History))}")
         rules = []
         for path, names in self.keys.items():
-            fields = (names,) if isinstance(names, str) else tuple(names)
-            if not fields or not all(isinstance(name, str) and name for name in fields):
+            fields = (names,) if isinstance(names, str) else names
+            if (
+                not isinstance(fields, list | tuple)
+                or not fields
+                or not all(isinstance(name, str) and name for name in fields)
+            ):
                 raise PolicyError(f"the key for {path} must be a field name or a list of them")
             try:
-                rules.append(KeyRule(Pattern.parse(path), fields))
+                rules.append(KeyRule(Pattern.parse(path), tuple(fields)))
             except PatternError as error:
                 raise PolicyError(str(error)) from None
         object.__setattr__(self, "key_rules", tuple(rules))
