@@ -85,7 +85,7 @@ def read_trace(path: Path) -> list[Event]:
     except OSError as error:
         raise TraceError(f"the file cannot be read ({type(error).__name__})") from None
 
-    lines = [(n, line) for n, line in enumerate(text.splitlines(), start=1) if line.strip()]
+    lines = [(n, line) for n, line in enumerate(text.split("\n"), start=1) if line.strip()]
     if not lines:
         raise TraceError("the file is empty")
     header = _parse_line(*lines[0])
@@ -136,7 +136,10 @@ def _event(number: int, record: dict[str, Any]) -> Event:
         raise TraceError(f"line {number} needs a call_id")
     if kind == "stage" and not texts["stage"]:
         raise TraceError(f"line {number} needs a stage name")
-    payload = json.dumps(record["value"]) if "value" in record else None
+    try:
+        payload = json.dumps(record["value"]) if "value" in record else None
+    except RecursionError:
+        raise TraceError(f"line {number} is nested too deeply") from None
     if kind != "call_failed" and payload is None and not texts["unavailable"]:
         raise TraceError(f"line {number} has neither a value nor a reason it is unavailable")
     return Event(kind, trace_id, payload=payload, **texts)

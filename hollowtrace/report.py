@@ -12,6 +12,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from hollowtrace.terminal import printable
+
 SCHEMA_VERSION = 1
 
 EXIT_CLEAN = 0
@@ -118,7 +120,7 @@ class CheckFailed(AssertionError):
         lines = [f"{report.check} on {report.target}: {report.status}"]
         lines += [f"  [{f.code}] {f.message}" for f in report.findings]
         lines += [f"  [{e.code}] {e.message}" for e in report.errors]
-        super().__init__("\n".join(lines))
+        super().__init__("\n".join(printable(line) for line in lines))
 
 
 @dataclass(frozen=True, slots=True)

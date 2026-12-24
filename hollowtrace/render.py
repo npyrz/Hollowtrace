@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from hollowtrace.report import Finding, Instance, Note, Problem, Report, Suppressed, plural
-from hollowtrace.terminal import Terminal
+from hollowtrace.terminal import Terminal, printable
 
 _TITLES = {"contextloss": "ContextLoss", "ghostmemory": "GhostMemory"}
 _POSITION = re.compile(r"\[(\d+)\]")
@@ -16,7 +16,7 @@ _POSITION = re.compile(r"\[(\d+)\]")
 def render(report: Report, terminal: Terminal, *, show_keys: bool = False) -> str:
     """The complete terminal output for one report."""
     title = _TITLES.get(report.check, report.check)
-    blocks = [f"{terminal.bold(title)}  {terminal.dim(report.target)}"]
+    blocks = [f"{terminal.bold(title)}  {terminal.dim(printable(report.target))}"]
     if report.check == "ghostmemory":
         blocks += _scenarios(report, terminal)
     else:
@@ -38,7 +38,7 @@ def finding(item: Finding, terminal: Terminal, *, show_keys: bool = False) -> st
     if where.get("trace_id") not in (None, "default"):
         call += f" in trace {where['trace_id']}"
     lines = [
-        f"  {terminal.red(terminal.sign('bad'))} {terminal.bold(item.message)}  "
+        f"  {terminal.red(terminal.sign('bad'))} {terminal.bold(printable(item.message))}  "
         f"{terminal.dim(item.code)}",
         terminal.labelled("tool", call),
         terminal.labelled("path", where["path"]),
@@ -53,7 +53,7 @@ def finding(item: Finding, terminal: Terminal, *, show_keys: bool = False) -> st
 def problem(item: Problem, terminal: Terminal) -> str:
     """One reason a check could not finish."""
     lines = [
-        f"  {terminal.yellow(terminal.sign('unsure'))} {terminal.bold(item.message)}  "
+        f"  {terminal.yellow(terminal.sign('unsure'))} {terminal.bold(printable(item.message))}  "
         f"{terminal.dim(item.code)}"
     ]
     place = _place(item.where)
@@ -220,7 +220,7 @@ def _place(where: Mapping[str, Any]) -> str:
 def _suppressed(item: Suppressed, terminal: Terminal) -> str:
     return "\n".join(
         [
-            f"  {terminal.dim(terminal.sign('dot'))} Allowed: {item.finding.message}  "
+            f"  {terminal.dim(terminal.sign('dot'))} Allowed: {printable(item.finding.message)}  "
             f"{terminal.dim(item.finding.code)}",
             terminal.labelled("rule", item.rule),
             terminal.labelled("reason", item.reason),

@@ -88,7 +88,10 @@ def check_events(
     for order, event in enumerate(events):
         traces[event.trace_id].append((order, event))
     for trace_id, observed in traces.items():
-        _check_trace(trace_id, observed, policy, out)
+        try:
+            _check_trace(trace_id, observed, policy, out)
+        except RecursionError:
+            out.errors.append(messages.nested_too_deeply({"trace_id": trace_id}))
 
     if out.compared == 0 and not out.errors:
         out.errors.append(messages.nothing_compared())

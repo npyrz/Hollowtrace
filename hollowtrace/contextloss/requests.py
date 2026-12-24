@@ -226,7 +226,7 @@ def _by_name(turns: Iterable[_Turn]) -> Iterator[_Call | _Output]:
     """
     for calls, outputs in turns:
         yield from calls
-        answered = {output.call_id for output in outputs if output.call_id}
+        answered = [output.call_id for output in outputs if output.call_id]
         for output in outputs:
             if output.call_id or not output.name:
                 yield output
@@ -244,7 +244,7 @@ def _chat_turns(messages: list[dict[str, Any]]) -> Iterator[_Turn]:
     """OpenAI Chat Completions, and Ollama, which names the tool and may leave out the ID."""
     turn: _Turn = ([], [])
     for message in messages:
-        calls = [c for c in message.get("tool_calls") or () if isinstance(c, dict)]
+        calls = _blocks(message.get("tool_calls"))
         if calls:
             yield turn
             functions = [(c.get("id"), _member(c, "function") or {}) for c in calls]
@@ -309,7 +309,8 @@ def _responses(items: list[dict[str, Any]]) -> Iterator[_Call | _Output]:
 
 
 def _normalized(body: dict[str, Any]) -> Iterator[_Call | _Output]:
-    for call in body.get("tool_calls") or ():
+    calls = body.get("tool_calls")
+    for call in calls if isinstance(calls, list) else ():
         if isinstance(call, dict):
             yield _Call(call.get("id"), call.get("name"), call.get("arguments"))
         else:

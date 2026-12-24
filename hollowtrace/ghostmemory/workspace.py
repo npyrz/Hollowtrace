@@ -111,9 +111,10 @@ class ScenarioDirectory:
 
     def take_backup(self) -> BackupContents:
         """Copy the data directory. SQLite databases go through SQLite's own backup API."""
+        files = self._files()
         self.backup.mkdir()
         databases = others = 0
-        for source in self._files():
+        for source in files:
             target = self.backup / source.relative_to(self.workspace.data)
             target.parent.mkdir(parents=True, exist_ok=True)
             if _is_sqlite(source):
@@ -131,6 +132,7 @@ class ScenarioDirectory:
     def restore_backup(self) -> None:
         """Replace the data directory with the backup."""
         data = self.workspace.data
+        self._require_own_data()
         try:
             for path in data.iterdir():
                 if path.is_dir() and not path.is_symlink():
@@ -144,8 +146,16 @@ class ScenarioDirectory:
                 "does close() release every file?"
             ) from None
 
+    def _require_own_data(self) -> Path:
+        """The data directory, unless the store put a link to somewhere else in its place."""
+        data = self.workspace.data
+        found = data.resolve()
+        if found != data.parent.resolve() / data.name:
+            raise WorkspaceError("the store replaced its data directory with a link")
+        return found
+
     def _files(self) -> list[Path]:
-        root = self.workspace.data.resolve()
+        root = self._require_own_data()
         files = []
         for path in sorted(self.workspace.data.rglob("*")):
             if not path.resolve().is_relative_to(root):

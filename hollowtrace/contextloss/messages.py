@@ -198,6 +198,15 @@ def unavailable(where: Mapping[str, Any], what: str, reason: str | None) -> Prob
     )
 
 
+def nested_too_deeply(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "capture-unavailable",
+        "A tool result or request is nested too deeply to compare",
+        "Record a flatter value, for example only the part that the model needs.",
+        where,
+    )
+
+
 def unrecognized_request(where: Mapping[str, Any]) -> Problem:
     return Problem(
         "unrecognized-request",
