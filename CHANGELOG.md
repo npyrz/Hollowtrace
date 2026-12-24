@@ -7,6 +7,9 @@ the Python API. The JSON report has its own `schema_version`.
 
 ### Added
 
+- `hollowtrace claude "QUESTION" --mcp NAME` checks what Claude Code received from your MCP server, without any
+  code. It uses the Claude Code that is installed, with its login. It does not see what gets lost inside the
+  server.
 - ActionLoss: tools wrapped with `recorder.tool` are also checked for arguments that the model gave and that
   never arrived, or arrived with another value. The findings are `missing-argument` and `changed-argument`, and
   `unclear-argument` makes a run incomplete. Rules in the policy can allow them.
