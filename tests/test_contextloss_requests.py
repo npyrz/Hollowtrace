@@ -97,6 +97,90 @@ def test_an_emptied_message_list_is_a_loss_too() -> None:
     assert codes(recorder.check()) == [("missing-result", "$", 1)]
 
 
+SIDE = {"messages": [{"role": "user", "content": "Write a title"}]}
+
+
+class TestSideRequests:
+    """Requests that share the client but have nothing to do with the tool call."""
+
+    def record(self, *requests: dict[str, Any]) -> ContextRecorder:
+        recorder = ContextRecorder()
+        recorder.tool_result("c1", ROWS, tool="t")
+        for request in requests:
+            recorder.request(request)
+        return recorder
+
+    @pytest.mark.parametrize("side", [SIDE, {"input": "Write a title"}], ids=["chat", "responses"])
+    @pytest.mark.parametrize("history", ["paired", "first"])
+    def test_one_before_the_delivery_is_a_note(self, side: Any, history: Any) -> None:
+        report = self.record(side, chat(("c1", json.dumps(ROWS)))).check(
+            ContextPolicy(history=history)
+        )
+        assert (report.status, [n.code for n in report.notes]) == ("clean", ["side-request"])
+        assert report.details["comparisons"] == 1
+
+    @pytest.mark.parametrize("history", ["paired", "first"])
+    def test_it_does_not_hide_a_loss_in_the_real_request(self, history: Any) -> None:
+        policy = ContextPolicy(history=history)
+        cut = self.record(SIDE, chat(("c1", json.dumps(SHORT)))).check(policy)
+        assert codes(cut) == [("missing-record", "$.rows[*]", 1)]
+        gone = self.record(SIDE, chat(calls=["c1"])).check(policy)
+        assert codes(gone) == [("missing-result", "$", 1)]
+        assert gone.findings[0].where["requests"] == [2]
+
+    def test_a_result_that_no_request_mentions_is_still_a_loss(self) -> None:
+        assert codes(self.record(SIDE, SIDE).check()) == [("missing-result", "$", 1)]
+
+    def test_the_strict_policy_still_requires_every_request(self) -> None:
+        recorder = self.record(SIDE, chat(("c1", json.dumps(ROWS))))
+        assert codes(recorder.check(ContextPolicy(history="all"))) == [("missing-result", "$", 1)]
+
+
+def bedrock(content: Any) -> dict[str, Any]:
+    use = {"toolUse": {"toolUseId": "c1", "name": "t", "input": {}}}
+    result = {"toolResult": {"toolUseId": "c1", "content": [content]}}
+    return {
+        "messages": [
+            {"role": "assistant", "content": [use]},
+            {"role": "user", "content": [result]},
+        ]
+    }
+
+
+OLLAMA = {
+    "messages": [
+        {"role": "assistant", "tool_calls": [{"function": {"name": "t", "arguments": {}}}]},
+        {"role": "tool", "tool_name": "t", "content": json.dumps(ROWS)},
+    ]
+}
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        (bedrock({"json": ROWS}), "unrecognized-request"),
+        (bedrock({"text": json.dumps(ROWS)}), "unrecognized-request"),
+        (
+            {"input": [{"type": "shell_call_output", "call_id": "c1", "output": []}]},
+            "unrecognized-request",
+        ),
+        (OLLAMA, "unlabelled-output"),
+    ],
+    ids=["bedrock-json", "bedrock-text", "responses-other-tool", "ollama"],
+)
+@pytest.mark.parametrize("after", [[], [SIDE]], ids=["alone", "then-side-request"])
+def test_a_result_in_an_unreadable_form_is_not_called_lost(
+    body: Any, code: str, after: Any
+) -> None:
+    recorder = ContextRecorder()
+    recorder.tool_result("c1", ROWS, tool="t")
+    for request in [body, *after]:
+        recorder.request(request)
+    report = recorder.check()
+    assert (report.exit_code, report.findings) == (2, ())
+    assert [e.code for e in report.errors] == [code]
+
+
 class TestTurns:
     def record(self, *requests: dict[str, Any]) -> ContextRecorder:
         recorder = ContextRecorder()

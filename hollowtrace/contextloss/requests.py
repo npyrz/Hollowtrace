@@ -31,6 +31,8 @@ class RequestView:
     call_ids: frozenset[str]
     unlabelled_outputs: int = 0
     history_on_server: bool = False
+    # IDs that appear in the body, but not in a call or output that was understood.
+    unread_ids: frozenset[str] = frozenset()
 
 
 def read_request(body: Any) -> RequestView | None:
@@ -38,7 +40,7 @@ def read_request(body: Any) -> RequestView | None:
     if not isinstance(body, dict):
         return None
     if isinstance(body.get("tool_outputs"), list):
-        return _build("tool_outputs", _normalized(body))
+        return _build("tool_outputs", _normalized(body), [])
     if isinstance(body.get("messages"), list):
         messages = [m for m in body["messages"] if isinstance(m, dict)]
         blocks = [
@@ -48,13 +50,13 @@ def read_request(body: Any) -> RequestView | None:
             if block.get("type") in ("tool_use", "tool_result")
         ]
         if blocks:
-            return _build("anthropic-messages", _anthropic(blocks))
-        return _build("openai-chat", _chat(messages))
+            return _build("anthropic-messages", _anthropic(blocks), messages)
+        return _build("openai-chat", _chat(messages), messages)
     if isinstance(body.get("input"), list | str):
         items = body["input"] if isinstance(body["input"], list) else []
         on_server = bool(body.get("previous_response_id") or body.get("conversation"))
         entries = _responses([i for i in items if isinstance(i, dict)])
-        return _build("openai-responses", entries, history_on_server=on_server)
+        return _build("openai-responses", entries, items, history_on_server=on_server)
     return None
 
 
@@ -62,7 +64,9 @@ def read_request(body: Any) -> RequestView | None:
 _Entry = tuple[str, Any, Any]
 
 
-def _build(name: str, entries: Iterator[_Entry], *, history_on_server: bool = False) -> RequestView:
+def _build(
+    name: str, entries: Iterator[_Entry], items: list[Any], *, history_on_server: bool = False
+) -> RequestView:
     outputs: list[ToolOutput] = []
     calls: set[str] = set()
     unlabelled = 0
@@ -74,7 +78,27 @@ def _build(name: str, entries: Iterator[_Entry], *, history_on_server: bool = Fa
         else:
             texts, other = _texts(content)
             outputs.append(ToolOutput(call_id, texts, other))
-    return RequestView(name, tuple(outputs), frozenset(calls), unlabelled, history_on_server)
+    unread = _ids(items) - calls - {output.call_id for output in outputs}
+    return RequestView(
+        name, tuple(outputs), frozenset(calls), unlabelled, history_on_server, frozenset(unread)
+    )
+
+
+def _ids(items: list[Any]) -> set[str]:
+    """Every string stored under a key such as ``id``, ``call_id`` or ``toolUseId``."""
+    found: set[str] = set()
+    pending: list[Any] = [items]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, list):
+            pending += value
+        elif isinstance(value, dict):
+            for key, member in value.items():
+                if isinstance(member, dict | list):
+                    pending.append(member)
+                elif isinstance(member, str) and key.lower().endswith("id"):
+                    found.add(member)
+    return found
 
 
 def _chat(messages: list[dict[str, Any]]) -> Iterator[_Entry]:

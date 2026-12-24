@@ -195,6 +195,15 @@ def unrecognized_request(where: Mapping[str, Any]) -> Problem:
     )
 
 
+def unread_call(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "unrecognized-request",
+        "The request mentions this tool call in a form Hollowtrace cannot read",
+        'Record {"tool_outputs": [{"call_id": ..., "content": ...}]} for other providers.',
+        where,
+    )
+
+
 def unlabelled_outputs(where: Mapping[str, Any], count: int) -> Problem:
     return Problem(
         "unlabelled-output",
@@ -259,6 +268,15 @@ def trimmed(where: Mapping[str, Any]) -> Note:
         "history-trimmed",
         "A later request dropped this call together with its result. Use --history all to "
         "treat that as a loss",
+        where,
+    )
+
+
+def side_request(where: Mapping[str, Any]) -> Note:
+    return Note(
+        "side-request",
+        "This request does not mention the call, but a later one does, so it was skipped as "
+        "unrelated. Use --history all to treat that as a loss",
         where,
     )
 

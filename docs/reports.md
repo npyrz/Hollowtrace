@@ -128,7 +128,7 @@ Any of these makes the run `incomplete`.
 | `call-failed` | A tool returned a value, but the call ended in an error before any delivery |
 | `capture-unavailable` | A value or request could not be captured completely |
 | `uncaptured-result` | A request has a tool output whose raw result was never recorded |
-| `unrecognized-request` | The request body has an unknown format |
+| `unrecognized-request` | The request body has an unknown format, or mentions a recorded call in a form that cannot be read |
 | `unlabelled-output` | A tool output has no call ID |
 | `ambiguous-call` | A call ID appears more than once where it must be unique |
 | `ambiguous-records` | Records differ and cannot be paired without guessing |
@@ -155,5 +155,6 @@ Any of these makes the run `incomplete`.
 | `python-repr` | The result was sent as a Python `repr` |
 | `other-media` | Images or files in the tool output were not compared |
 | `history-trimmed` | A later request dropped a call together with its result |
+| `side-request` | A request before the delivery mentions neither the call nor its result, and a later one does |
 | `uncaptured-result` | A tool output was skipped because of `--ignore-uncaptured` |
 | `unused-rule` | A rule in your policy matched nothing |
