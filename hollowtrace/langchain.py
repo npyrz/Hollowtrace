@@ -104,11 +104,14 @@ def _text(message: ToolMessage) -> str:
 
 def _request(conversation: list[BaseMessage]) -> dict[str, Any]:
     """The part of a request that ContextLoss needs, in its neutral format."""
-    calls: list[str | None] = []
+    calls = []
     outputs = []
     for message in conversation:
         if isinstance(message, AIMessage):
-            calls += [call["id"] for call in (*message.tool_calls, *message.invalid_tool_calls)]
+            calls += [
+                {"id": call["id"], "name": call["name"], "arguments": call["args"]}
+                for call in (*message.tool_calls, *message.invalid_tool_calls)
+            ]
         elif isinstance(message, ToolMessage):
             outputs.append({"call_id": message.tool_call_id, "content": message.content})
     return {"tool_calls": calls, "tool_outputs": outputs}

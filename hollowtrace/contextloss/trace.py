@@ -12,12 +12,14 @@ import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 TRACE_VERSION = 1
 
-Kind = Literal["tool_result", "stage", "request", "call_failed"]
-_KINDS: tuple[Kind, ...] = ("tool_result", "stage", "request", "call_failed")
+Kind = Literal["tool_result", "stage", "request", "call_failed", "tool_run", "reply"]
+_KINDS: tuple[Kind, ...] = get_args(Kind)
+# A run has no call ID, because the function that ran did not know it.
+_WITHOUT_CALL_ID = ("request", "tool_run", "reply")
 
 
 class TraceError(ValueError):
@@ -130,7 +132,7 @@ def _event(number: int, record: dict[str, Any]) -> Event:
         value is not None and not isinstance(value, str) for value in texts.values()
     ):
         raise TraceError(f"line {number} has an identifier that is not a string")
-    if kind != "request" and not texts["call_id"]:
+    if kind not in _WITHOUT_CALL_ID and not texts["call_id"]:
         raise TraceError(f"line {number} needs a call_id")
     if kind == "stage" and not texts["stage"]:
         raise TraceError(f"line {number} needs a stage name")

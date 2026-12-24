@@ -40,6 +40,15 @@ class ToolOutput:
 
 
 @dataclass(frozen=True, slots=True)
+class SeenCall:
+    """A call as the model asked for it. ``arguments`` is None if they cannot be read."""
+
+    call_id: str
+    name: str
+    arguments: Mapping[str, Any] | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class RequestView:
     """What a request says about tool calls, independent of the provider."""
 
@@ -53,6 +62,29 @@ class RequestView:
     history_on_server: bool = False
     # IDs that appear in the body, but not in a call or output that was understood.
     unread_ids: frozenset[str] = frozenset()
+    # The calls whose name is known. ``call_ids`` has the others as well.
+    calls: tuple[SeenCall, ...] = ()
+
+
+def read_reply(body: Any) -> tuple[SeenCall, ...]:
+    """The tool calls in a model's reply. It has the shape that the next request sends back."""
+    if not isinstance(body, dict):
+        return ()
+    output, message = body.get("output"), body.get("message")
+    if isinstance(choices := body.get("choices"), list):  # OpenAI Chat Completions
+        request: Any = {"messages": [c.get("message") for c in _blocks(choices)]}
+    elif isinstance(candidates := body.get("candidates"), list):  # Gemini
+        request = {"contents": [c.get("content") for c in _blocks(candidates)]}
+    elif isinstance(output, dict):  # Bedrock
+        request = {"messages": [output.get("message")]}
+    elif isinstance(output, list):  # OpenAI Responses
+        request = {"input": output}
+    elif isinstance(steps := body.get("steps"), list):  # Gemini Interactions
+        request = {"input": steps}
+    else:  # Ollama, Anthropic, or a message by itself
+        request = {"messages": [message if isinstance(message, dict) else body]}
+    view = read_request(request)
+    return view.calls if view else ()
 
 
 def read_request(body: Any) -> RequestView | None:
@@ -91,6 +123,7 @@ class _Call:
 
     call_id: Any
     name: Any = None
+    arguments: Any = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +145,7 @@ def _build(
 ) -> RequestView:
     outputs: list[ToolOutput] = []
     calls: set[str] = set()
+    named: list[SeenCall] = []
     loose: list[tuple[str | None, ToolOutput]] = []
     loose_calls: Counter[str] = Counter()
     for entry in entries:
@@ -124,6 +158,8 @@ def _build(
                 loose.append((tool, _read(entry, "")))
         elif call_id:
             calls.add(call_id)
+            if tool:
+                named.append(SeenCall(call_id, tool, _arguments(entry.arguments)))
         elif tool:
             loose_calls[tool] += 1
     unread = _ids(items) - calls - {output.call_id for output in outputs}
@@ -135,7 +171,18 @@ def _build(
         loose_calls,
         history_on_server,
         frozenset(unread),
+        tuple(named),
     )
+
+
+def _arguments(value: Any) -> Mapping[str, Any] | None:
+    """Some providers send the arguments as an object, others as JSON text."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value or "{}")
+        except (ValueError, RecursionError):
+            return None
+    return value if isinstance(value, dict) else None
 
 
 def _read(entry: _Output, call_id: str) -> ToolOutput:
@@ -200,10 +247,8 @@ def _chat_turns(messages: list[dict[str, Any]]) -> Iterator[_Turn]:
         calls = [c for c in message.get("tool_calls") or () if isinstance(c, dict)]
         if calls:
             yield turn
-            turn = (
-                [_Call(c.get("id"), (_member(c, "function") or {}).get("name")) for c in calls],
-                [],
-            )
+            functions = [(c.get("id"), _member(c, "function") or {}) for c in calls]
+            turn = ([_Call(i, f.get("name"), f.get("arguments")) for i, f in functions], [])
         if message.get("role") == "tool":
             tool = message.get("tool_name")
             turn[1].append(_Output(message.get("tool_call_id"), message.get("content"), tool))
@@ -213,7 +258,7 @@ def _chat_turns(messages: list[dict[str, Any]]) -> Iterator[_Turn]:
 def _anthropic(blocks: list[dict[str, Any]]) -> Iterator[_Call | _Output]:
     for block in blocks:
         if block.get("type") == "tool_use":
-            yield _Call(block.get("id"))
+            yield _Call(block.get("id"), block.get("name"), block.get("input"))
         elif block.get("type") == "tool_result":
             yield _Output(block.get("tool_use_id"), block.get("content"))
 
@@ -221,7 +266,7 @@ def _anthropic(blocks: list[dict[str, Any]]) -> Iterator[_Call | _Output]:
 def _bedrock(blocks: list[dict[str, Any]]) -> Iterator[_Call | _Output]:
     for block in blocks:
         if call := _member(block, "toolUse"):
-            yield _Call(call.get("toolUseId"))
+            yield _Call(call.get("toolUseId"), call.get("name"), call.get("input"))
         elif result := _member(block, "toolResult"):
             parts = _blocks(result.get("content"))
             texts = [
@@ -240,7 +285,7 @@ def _gemini_turns(contents: list[dict[str, Any]]) -> Iterator[_Turn]:
         calls = [c for p in parts if (c := _member(p, "functionCall", "function_call"))]
         if calls:
             yield turn
-            turn = ([_Call(c.get("id"), c.get("name")) for c in calls], [])
+            turn = ([_Call(c.get("id"), c.get("name"), c.get("args")) for c in calls], [])
         for part in parts:
             if answer := _member(part, "functionResponse", "function_response"):
                 sent, media = answer.get("response"), bool(answer.get("parts"))
@@ -255,7 +300,8 @@ def _member(part: dict[str, Any], *names: str) -> dict[str, Any] | None:
 def _responses(items: list[dict[str, Any]]) -> Iterator[_Call | _Output]:
     for item in items:
         if item.get("type") in ("function_call", "custom_tool_call"):
-            yield _Call(item.get("call_id") or item.get("id"))
+            arguments = item.get("arguments", item.get("input"))
+            yield _Call(item.get("call_id") or item.get("id"), item.get("name"), arguments)
         elif item.get("type") == "function_result":  # Gemini Interactions
             yield _Output(item.get("call_id"), item.get("result"))
         elif item.get("type") in ("function_call_output", "custom_tool_call_output"):
@@ -263,8 +309,11 @@ def _responses(items: list[dict[str, Any]]) -> Iterator[_Call | _Output]:
 
 
 def _normalized(body: dict[str, Any]) -> Iterator[_Call | _Output]:
-    for call_id in body.get("tool_calls") or ():
-        yield _Call(call_id)
+    for call in body.get("tool_calls") or ():
+        if isinstance(call, dict):
+            yield _Call(call.get("id"), call.get("name"), call.get("arguments"))
+        else:
+            yield _Call(call)
     for output in body["tool_outputs"]:
         if isinstance(output, dict):
             yield _Output(output.get("call_id"), output.get("content"))

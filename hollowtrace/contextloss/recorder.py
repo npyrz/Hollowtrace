@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import functools
+import inspect
 import json
 import threading
 from collections.abc import Callable, Iterator, Mapping
@@ -12,7 +14,7 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, ParamSpec, TypeVar, overload
 from uuid import UUID
 
 from hollowtrace.contextloss.check import check_events
@@ -21,6 +23,7 @@ from hollowtrace.contextloss.trace import Event, Kind, write_trace
 from hollowtrace.report import Report
 
 T = TypeVar("T")
+P = ParamSpec("P")
 
 DEFAULT_TRACE = "default"
 
@@ -71,6 +74,91 @@ class ContextRecorder:
         """Snapshot a raw tool result and return it unchanged. Call this first."""
         self._add("tool_result", result, call_id=call_id, tool=tool, trace_id=trace_id)
         return result
+
+    @overload
+    def tool(self, function: Callable[P, T], /) -> Callable[P, T]: ...
+
+    @overload
+    def tool(self, /, *, name: str) -> Callable[[Callable[P, T]], Callable[P, T]]: ...
+
+    def tool(self, function: Any = None, /, *, name: str | None = None) -> Any:
+        """Record every result of a function, sync or ``async``, without its call ID.
+
+        Use it as ``@recorder.tool``, or wrap an existing function with ``recorder.tool(fn)``.
+        The check finds the call by its name and arguments in the requests that follow. Pass
+        ``name`` if the model knows the tool by another name than the function has.
+        """
+        if function is None:
+            return functools.partial(self._wrap, name=name)
+        return self._wrap(function, name=name)
+
+    def _wrap(self, function: Callable[..., Any], *, name: str | None) -> Callable[..., Any]:
+        tool = name or getattr(function, "__name__", "tool")
+
+        async def finish(result: Any, arguments: dict[str, Any], trace_id: str) -> Any:
+            try:
+                result = await result
+            except BaseException:
+                self._add_run(tool, {"arguments": arguments, "failed": True}, trace_id)
+                raise
+            self._add_run(tool, {"arguments": arguments, "result": result}, trace_id)
+            return result
+
+        @functools.wraps(function)
+        def run(*args: Any, **kwargs: Any) -> Any:
+            arguments = self._arguments(function, args, kwargs)
+            trace_id = self._trace_id(None)
+            try:
+                result = function(*args, **kwargs)
+            except BaseException:
+                self._add_run(tool, {"arguments": arguments, "failed": True}, trace_id)
+                raise
+            if inspect.isawaitable(result):
+                return finish(result, arguments, trace_id)
+            self._add_run(tool, {"arguments": arguments, "result": result}, trace_id)
+            return result
+
+        if inspect.iscoroutinefunction(function):
+            # Frameworks look at the function to decide whether to await it.
+            @functools.wraps(function)
+            async def run_async(*args: Any, **kwargs: Any) -> Any:
+                return await run(*args, **kwargs)
+
+            return run_async
+        return run
+
+    def _arguments(
+        self, function: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Copy the arguments by name, before the function can change them."""
+        try:
+            signature = inspect.signature(function)
+            named = dict(signature.bind(*args, **kwargs).arguments)
+            for parameter in signature.parameters.values():
+                if parameter.kind is parameter.VAR_KEYWORD:
+                    named |= named.pop(parameter.name, {})
+        except (TypeError, ValueError):
+            named = dict(kwargs)
+        copied = {}
+        for name, value in named.items():
+            try:
+                copied[name] = json.loads(json.dumps(value, default=self._default))
+            except Exception:  # noqa: S112 - such as a database session. The model never sent it
+                continue
+        return copied
+
+    def _add_run(self, tool: str, run: dict[str, Any], trace_id: str) -> None:
+        self._add("tool_run", run, tool=tool, trace_id=trace_id)
+
+    def reply(self, body: T, *, trace_id: str | None = None) -> T:
+        """Record a model's reply and return it unchanged. Rarely needed.
+
+        ``tool`` reads the call IDs from the next request. If the provider keeps the history,
+        as with ``previous_response_id``, that request does not have them, and the reply does.
+        For a streamed reply, pass the final response that the SDK assembles.
+        """
+        self._add("reply", body, trace_id=trace_id)
+        return body
 
     def stage(self, name: str, call_id: str, value: T, *, trace_id: str | None = None) -> T:
         """Snapshot a tool result part-way through your pipeline and return it unchanged.
