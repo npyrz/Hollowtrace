@@ -16,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, NoReturn
 
-from hollowtrace import __version__
+from hollowtrace import __version__, github
 from hollowtrace.contextloss import (
     Allow,
     ContextPolicy,
@@ -190,6 +190,11 @@ def _add_ghostmemory(commands: Any) -> None:
 def _add_output(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help="print the report as versioned JSON")
     parser.add_argument(
+        "--github-summary",
+        action="store_true",
+        help="in GitHub Actions, also show the result on the page of the run, without any values",
+    )
+    parser.add_argument(
         "--debug",
         action="store_true",
         help="print full tracebacks from your code to stderr; they may contain raw data",
@@ -340,7 +345,22 @@ def _finish(options: argparse.Namespace, report: Report) -> int:
         print(report.to_json(show_keys=show_keys))
     else:
         print(render(report, Terminal.for_stream(sys.stdout), show_keys=show_keys), end="")
+    if options.github_summary:
+        _show_on_github(report)
     return report.exit_code
+
+
+def _show_on_github(report: Report) -> None:
+    """Never changes the result of the check. GitHub reads commands from stderr as well."""
+    try:
+        if not github.write_summary(report):
+            print("--github-summary has no effect outside of GitHub Actions", file=sys.stderr)
+            return
+    except OSError as error:
+        print(f"the GitHub summary was not written ({type(error).__name__})", file=sys.stderr)
+    if command := github.annotation(report):
+        sys.stdout.flush()
+        print(command, file=sys.stderr)
 
 
 def _debug(options: argparse.Namespace, error: BaseException | None) -> None:

@@ -357,7 +357,8 @@ input was invalid or the run could not finish. A regression fails the job:
 ```
 
 [`examples/ci/hollowtrace.yml`](examples/ci/hollowtrace.yml) is a complete GitHub Actions workflow.
-`--json` prints a [versioned report](docs/reports.md). In pytest, ask for the
+`--json` prints a [versioned report](docs/reports.md), and `--github-summary` shows the findings on the
+page of the run, [without any values](docs/integration.md#show-results-on-github). In pytest, ask for the
 `context_recorder` fixture. The test then fails by itself if a result did not arrive intact:
 
 ```python
