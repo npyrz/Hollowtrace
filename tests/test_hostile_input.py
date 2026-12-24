@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from hollowtrace import ContextRecorder, Workspace, check_memory
+from hollowtrace import ContextRecorder, Workspace, check_memory, github
 from hollowtrace.contextloss.requests import read_request
 from hollowtrace.contextloss.trace import read_trace
 from hollowtrace.render import render
@@ -116,6 +116,32 @@ def test_names_and_ids_cannot_control_the_terminal() -> None:
         assert not any(line.lstrip().startswith("::") for line in shown.splitlines())
         assert not any(char in shown for char in "\x1b\x07\r")
     assert "\\x1b" in text
+
+
+def test_the_older_command_syntax_of_github_actions() -> None:
+    """The runner finds ``##[name]`` anywhere in a line, so JSON needs the same care."""
+    call_id = "x ##[add-mask]y"
+    report = swapped(call_id, call_id).check(target=call_id)
+    with pytest.raises(CheckFailed) as failed:
+        report.require_clean()
+    for shown in (render(report, Terminal()), str(failed.value), report.to_json()):
+        assert "##[" not in shown
+    assert json.loads(report.to_json())["target"] == call_id
+
+
+def test_the_github_summary_takes_any_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    page = tmp_path / "summary.md"
+    monkeypatch.setenv(github.VARIABLE, str(page))
+    name = "t\ud800\x1b[2J\n\n::error::y ##[error]z"
+    report = swapped(name, name).check(target=name)
+    assert github.write_summary(report)
+    command = github.annotation(report)
+    assert command is not None
+    command.encode()
+    shown = page.read_text(encoding="utf-8")
+    assert "\x1b" not in shown + command
+    assert "##[" not in shown + command
+    assert len(command.splitlines()) == 1
 
 
 @pytest.mark.parametrize("length", range(40, 80))

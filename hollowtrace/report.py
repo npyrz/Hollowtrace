@@ -178,7 +178,9 @@ class Report:
         }
 
     def to_json(self, *, show_keys: bool = False, indent: int | None = 2) -> str:
-        return json.dumps(self.to_dict(show_keys=show_keys), indent=indent)
+        text = json.dumps(self.to_dict(show_keys=show_keys), indent=indent)
+        # The same value, but no command for GitHub Actions. See printable().
+        return text.replace("##[", "#\\u0023[")
 
 
 def plural(count: int, singular: str, many: str | None = None) -> str:

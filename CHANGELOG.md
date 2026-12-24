@@ -10,14 +10,15 @@ the Python API. The JSON report has its own `schema_version`.
 - A model request with JSON beyond Python's limits, such as a number with thousands of digits, was skipped
   without a word. If a result was lost in it, the run could end as clean. It is now incomplete.
 - Control characters and line breaks in names and IDs are escaped in terminal output. A crafted call ID
-  could change the terminal or start a line that GitHub Actions reads as a command.
+  could change the terminal or give GitHub Actions a command through the log.
 - GhostMemory refuses to back up or restore a data directory that the store replaced with a link. It worked
   on the folder behind the link before.
 - The package on PyPI is built in a job that installs only pinned build tools.
 
 ### Fixed
 
-- A result or request that is nested very deeply, and a malformed `tool_calls`, no longer crash the check.
+- A result or request that is nested very deeply, and a malformed `tool_calls`, no longer crash the check. A name
+  that is not valid Unicode no longer crashes the GitHub summary.
 - Traces with line separators such as U+2028 inside a value can be read.
 
 ## 0.2.0 (2026-12-24)
