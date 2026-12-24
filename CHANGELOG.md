@@ -3,6 +3,13 @@
 Hollowtrace follows [semantic versioning](https://semver.org). Before 1.0, a minor version can change
 the Python API. The JSON report has its own `schema_version`.
 
+## Unreleased
+
+### Added
+
+- A guide and an example that check what Codex or Antigravity received from an MCP server. They work with a
+  subscription and need no API key.
+
 ## 0.2.2 (2026-12-24)
 
 ### Added

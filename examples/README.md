@@ -7,14 +7,15 @@ code never imports Hollowtrace.
 | --- | --- | --- |
 | [`openai_agent`](openai_agent) | ContextLoss with the real OpenAI SDK and an offline transport | `hollowtrace contextloss check_context.py:run --config hollowtrace.toml` |
 | [`claude_code`](claude_code) | ContextLoss with the real Claude Code and an MCP server | `hollowtrace contextloss check_claude.py:run` |
+| [`coding_agents`](coding_agents) | ContextLoss with the real Codex or Antigravity and an MCP server | `hollowtrace contextloss check_agents.py:codex`, or `:antigravity` |
 | [`sqlite_memory`](sqlite_memory) | GhostMemory with a store that keeps deletion records outside its backup | `hollowtrace ghostmemory check_memory.py:open_store` |
 | [`chroma_memory`](chroma_memory) | GhostMemory with Chroma on disk | `hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario delayed-update` |
 | [`mem0_memory`](mem0_memory) | GhostMemory with Mem0 and local Qdrant, for several users | `hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion` |
 | [`pgvector_memory`](pgvector_memory) | GhostMemory with Postgres and pgvector, for several users | `hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion` |
-| [`ci`](ci/hollowtrace.yml) | All of them in GitHub Actions, except `claude_code` | Copy the file into your repository |
+| [`ci`](ci/hollowtrace.yml) | All of them in GitHub Actions, except `claude_code` and `coding_agents` | Copy the file into your repository |
 
-Only `claude_code` calls a model. It needs Claude Code, signed in, and uses a little of your plan: two short
-requests to a small model. The others need no API key or model. The stores use an embedding that counts words. Install what an
+Only `claude_code` and `coding_agents` call a model. They need the agent, signed in, and use a little of your
+plan: one short question. The others need no API key or model. The stores use an embedding that counts words. Install what an
 example uses:
 
 | Folder | Packages |
@@ -42,6 +43,7 @@ All checks pass as they are. To see them fail, change one line:
 - In `claude_code/shop_server.py`, let `prepare_for_model` send only `orders[:20]`. The check exits with 1
   and reports 40 missing records. `hollowtrace contextloss recorded.jsonl` shows such a run without Claude
   Code. We removed everything from the recording but the tool call, its result and the answer.
+- In `coding_agents/shop_server.py`, do the same. The check exits with 1 and reports 40 missing records.
 - In `sqlite_memory/memory_store.py`, remove the call to `_apply_deletions()` in `__init__`. The
   check exits with 1 and reports that the deleted memory came back after the backup was restored.
 - In `chroma_memory/memory_store.py` or `mem0_memory/memory_store.py`, do the same.
@@ -50,4 +52,4 @@ All checks pass as they are. To see them fail, change one line:
 
 `python scripts/check.py` does this for `openai_agent` and `sqlite_memory` in a temporary copy and
 verifies both outcomes. `python scripts/check.py --stores` does it for the other three stores. The tests
-run `claude_code` with a stand-in for Claude Code.
+run `claude_code` and `coding_agents` with stand-ins for the agents.

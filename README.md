@@ -164,7 +164,8 @@ Recorded on 2026-12-24 with Claude Code 2.1.358.
 
 The right answer is 60 orders, 8 of them refunded. Nothing told the model that 40 were missing, so its
 answer sounds as sure as a correct one. [`examples/claude_code`](examples/claude_code) has the recording
-and the check. You can run it with a Claude subscription, without an API key.
+and the check. You can run it with a Claude subscription, without an API key. For Codex and Antigravity,
+[`examples/coding_agents`](examples/coding_agents) checks what they received from your tool.
 
 ### What it reports
 
