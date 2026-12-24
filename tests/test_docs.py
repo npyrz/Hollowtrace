@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from release import repository_files, snippets
 
 from hollowtrace.contextloss import load_policy
@@ -147,6 +148,18 @@ def test_links_and_code_blocks(page: Path) -> None:
     for block in re.findall(r"^```python\n(.*?)^```", text, flags=re.DOTALL | re.MULTILINE):
         inside_a_function = re.sub("^", "    ", f"pass\n{block}", flags=re.MULTILINE)
         ast.parse(f"async def snippet():\n{inside_a_function}")
+
+
+@pytest.mark.parametrize(
+    "file",
+    [*(ROOT / ".github" / "workflows").glob("*.yml"), *(ROOT / "examples" / "ci").glob("*.yml")],
+    ids=lambda file: file.name,
+)
+def test_workflows_are_valid_yaml(file: Path) -> None:
+    """GitHub only says so once the file is needed, which for publishing is a release."""
+    jobs = yaml.safe_load(file.read_text(encoding="utf-8"))["jobs"]
+    for job in jobs.values():
+        assert all(isinstance(step.get("run", ""), str) for step in job["steps"])
 
 
 def test_nothing_is_left_to_fill_in() -> None:

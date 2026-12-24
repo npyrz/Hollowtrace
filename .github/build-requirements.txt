@@ -1,4 +1,6 @@
 # What builds the package that goes to PyPI. Exact files, so that nobody can slip in another one.
+--require-hashes
+--only-binary :all:
 build==1.6.1 \
     --hash=sha256:ecd351a4be9d35a9eaaba244a7687143c9c7d4aea6ac964e7e7ddab20cbcf4e7
 colorama==0.4.6 ; sys_platform == "win32" \
