@@ -6,11 +6,13 @@ import asyncio
 import json
 
 import httpx2
+import pytest
 from anthropic import (
     Anthropic,
     AsyncAnthropic,
     DefaultAsyncHttpxClient,
     DefaultHttpxClient,
+    beta_tool,
 )
 
 from hollowtrace import ContextRecorder
@@ -80,3 +82,51 @@ def test_async_client() -> None:
         return recorder
 
     assert_two_rows_are_missing(asyncio.run(scenario()))
+
+
+@pytest.mark.parametrize("sent", [5, 3])
+def test_the_tool_runner_continues_a_thread(sent: int) -> None:
+    """It sends only new messages, so the calls of a wrapped tool come from the replies."""
+    recorder = ContextRecorder()
+    bodies = []
+
+    def scripted(request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        turn = len(bodies)
+        reply = json.loads(answer(request).content) | {"id": f"msg_{turn}"}
+        if turn < 3:
+            call = {
+                "type": "tool_use",
+                "id": f"toolu_{turn}",
+                "name": "rows",
+                "input": {"page": turn},
+            }
+            reply |= {"content": [call], "stop_reason": "tool_use"}
+        return httpx2.Response(200, json=reply)
+
+    @recorder.tool(name="rows")
+    def load(page: int) -> list[dict[str, object]]:
+        return [row | {"page": page} for row in ROWS]
+
+    @beta_tool
+    def rows(page: int) -> str:
+        """Load a page of rows."""
+        return json.dumps(load(page)[:sent])
+
+    http = DefaultHttpxClient(
+        transport=httpx2.MockTransport(scripted),
+        event_hooks={"request": [recorder.on_http_request]},
+    )
+    with Anthropic(api_key="not-used", http_client=http) as client:
+        question = {"role": "user", "content": "Are all rows ok?"}
+        runner = client.beta.messages.tool_runner(
+            model="m", max_tokens=16, messages=[question], tools=[rows]
+        )
+        for message in runner:
+            recorder.reply(message.model_dump(mode="json"))
+
+    assert [body["thread"]["type"] for body in bodies] == ["create", "continue", "continue"]
+    report = recorder.check()
+    lost = [] if sent == 5 else [("toolu_1", 2), ("toolu_2", 2)]
+    assert [(f.where["call_id"], f.count) for f in report.findings] == lost
+    assert (report.errors, report.notes) == ((), ())

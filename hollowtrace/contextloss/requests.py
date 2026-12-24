@@ -96,11 +96,18 @@ def read_request(body: Any) -> RequestView | None:
     if isinstance(body.get("messages"), list):
         messages = [m for m in body["messages"] if isinstance(m, dict)]
         blocks = [block for message in messages for block in _blocks(message.get("content"))]
+        # An Anthropic message thread. After its first request, only new messages are sent. Claude
+        # Code also names the previous message without a thread. The same name in "diagnostics"
+        # means nothing here, because it comes with complete requests as well.
+        thread = _member(body, "thread") or {}
+        on_server = thread.get("type") == "continue" or bool(body.get("previous_message_id"))
         if any(block.get("type") in ("tool_use", "tool_result") for block in blocks):
-            return _build("anthropic-messages", _anthropic(blocks), messages)
+            entries = _anthropic(blocks)
+            return _build("anthropic-messages", entries, messages, history_on_server=on_server)
         if any("toolUse" in block or "toolResult" in block for block in blocks):
             return _build("bedrock-converse", _bedrock(blocks), messages)
-        return _build("openai-chat", _by_name(_chat_turns(messages)), messages)
+        entries = _by_name(_chat_turns(messages))
+        return _build("openai-chat", entries, messages, history_on_server=on_server)
     if isinstance(body.get("contents"), list | dict | str):
         contents = body["contents"] if isinstance(body["contents"], list) else [body["contents"]]
         turns = [c for c in contents if isinstance(c, dict)]

@@ -3,6 +3,19 @@
 Hollowtrace follows [semantic versioning](https://semver.org). Before 1.0, a minor version can change
 the Python API. The JSON report has its own `schema_version`.
 
+## Unreleased
+
+### Added
+
+- A guide and an example that check what Claude Code gave its model. They work with a Claude subscription and
+  need no API key.
+
+### Fixed
+
+- Requests of an Anthropic message thread carry only new messages. ContextLoss no longer says that they dropped
+  the earlier calls, and `--history all` no longer reports a loss there. The Anthropic SDK's tool runner uses
+  such threads by default.
+
 ## 0.2.1 (2026-12-24)
 
 ### Security

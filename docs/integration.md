@@ -6,6 +6,7 @@ follows it. This page shows where to take them.
 - [Record the raw result](#record-the-raw-result): [with a wrapper](#with-a-wrapper), [by hand](#by-hand)
 - [Record the request](#record-the-request): [OpenAI](#openai), [Anthropic](#anthropic),
   [Gemini](#gemini), [Amazon Bedrock](#amazon-bedrock), [Ollama](#ollama), [other providers](#other-providers)
+- [Claude Code](#claude-code)
 - [LangChain and LangGraph](#langchain-and-langgraph)
 - [Several conversations at once](#several-conversations-at-once)
 - [Find the stage that lost data](#find-the-stage-that-lost-data)
@@ -108,6 +109,12 @@ http = DefaultHttpxClient(event_hooks={"request": [recorder.on_http_request]})
 client = Anthropic(http_client=http)
 ```
 
+The SDK's tool runner and `client.beta.messages.thread` use
+[message threads](https://platform.claude.com/docs/en/build-with-claude/message-threads): after the first
+request they send only new messages, without the model's calls. If you wrap your tools, record each reply
+too, with `recorder.reply(message.model_dump(mode="json"))`. If you record results by call ID, there is
+nothing to add.
+
 The same hook works for every SDK that accepts an `httpx` or `httpx2` client and sends one of these
 request formats. The test suite covers the OpenAI, Anthropic, Gemini and Ollama SDKs.
 
@@ -180,6 +187,39 @@ def run(recorder: ContextRecorder) -> None:
     sent = '{"total": 100, "status": "open"}'  # the text your code really sends
     recorder.request({"tool_outputs": [{"call_id": "call_1", "content": sent}]})
 ```
+
+## Claude Code
+
+Claude Code can write every request it sends to a folder. So you can check what its model received from
+your MCP server, with the login it already has. A Claude subscription is enough. If `ANTHROPIC_API_KEY`
+is set, Claude Code may use that key and its billing instead.
+
+[`examples/claude_code`](../examples/claude_code) does the whole thing. To use it for your own server,
+copy `check_claude.py` and change the question, the server and the tool names. It works like this:
+
+1. **Save the requests.** Three environment variables do it, in Claude Code 2.1.274 or newer:
+
+   ```bash
+   export CLAUDE_CODE_ENABLE_TELEMETRY=1
+   export OTEL_LOGS_EXPORTER=none
+   export OTEL_LOG_RAW_API_BODIES=file:/path/to/an/empty/folder
+   ```
+
+   With `none`, no log is sent anywhere. The files hold the whole conversation, including the system prompt
+   and account details. Keep them out of version control. The example uses a temporary folder and deletes it.
+2. **Save the raw results** in your MCP server, before anything filters or shortens them.
+3. **Replay both** into a recorder, in the order of `index.jsonl` in that folder: the request, the reply,
+   then the results of the tools that it called. The model knows a tool as `mcp__<server>__<tool>`.
+
+Good to know:
+
+- Claude Code saves a very large result to a file and gives the model only a preview. That is reported as a
+  loss, because the model did not receive the rest. It may still read the file with its own tools.
+- Outputs of its built-in tools, such as `Read`, have no raw result. The example turns those tools off. If
+  you need them, pass `--ignore-uncaptured`.
+- A model may answer differently each time. The check compares data, not answers, but if the model does not
+  call your tool, there is nothing to compare. In CI, prefer a scripted model such as the one in
+  [`examples/openai_agent`](../examples/openai_agent).
 
 ## LangChain and LangGraph
 
@@ -313,8 +353,8 @@ Your application may send an unrelated request through the same client before it
 for example to write a title. With `paired` and `first`, such a request is noted and skipped if a later
 one mentions the call. If none does, the result counts as missing. `all` accepts no exceptions.
 
-With OpenAI Responses and `previous_response_id`, older results live on OpenAI's side. Hollowtrace
-checks each result in the request that sends it.
+With OpenAI Responses and `previous_response_id`, or an Anthropic message thread, older results live on
+the provider's side. Hollowtrace checks each result in the request that sends it.
 
 ## Run the check
 
