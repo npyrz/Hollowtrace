@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import render_docs
 import yaml
 from release import repository_files, snippets
 
@@ -167,3 +168,17 @@ def test_nothing_is_left_to_fill_in() -> None:
         text = page.read_text(encoding="utf-8").casefold()
         for word in ("todo", "tbd", "fixme", "lorem ipsum", "coming soon"):
             assert word not in text, f"{page.name} contains {word}"
+
+
+def test_an_old_gif_is_noticed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    current = render_docs.GIF.read_bytes()
+    monkeypatch.setattr(sys, "argv", ["render_docs.py", "--check"])
+    assert render_docs.main() == 0
+
+    old = tmp_path / render_docs.GIF.name
+    old.write_bytes(current.replace(render_docs.fingerprint(render_docs.story()), b"0" * 64))
+    monkeypatch.setattr(render_docs, "GIF", old)
+    assert render_docs.main() == 1
+    assert "render_gif.py" in capsys.readouterr().out
