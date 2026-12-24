@@ -30,6 +30,8 @@ _NOT_MODEL_REQUESTS = (
     "/input_tokens",
     "/embeddings",
     "/moderations",
+    "/api/embed",
+    "/count-tokens",
     "/cachedContents",
     ":countTokens",
     ":computeTokens",
@@ -126,10 +128,24 @@ class ContextRecorder:
             return
         self._http_body(body)
 
-    def _http_body(self, body: bytes) -> None:
+    def on_aws_request(self, request: Any, **_: Any) -> None:
+        """Handler for ``boto3``, which does not use ``httpx``. It sees the bytes to be sent.
+
+        ``client.meta.events.register("before-send.bedrock-runtime", recorder.on_aws_request)``
+        """
+        try:
+            path = str(request.url).partition("?")[0].rstrip("/")
+            body = request.body
+        except Exception as error:  # a broken recorder must not break the agent
+            self._append(Event("request", self._trace_id(None), unavailable=_reading_failed(error)))
+            return
+        if request.method == "POST" and not path.endswith(_NOT_MODEL_REQUESTS):
+            self._http_body(body)
+
+    def _http_body(self, body: Any) -> None:
         try:
             parsed = json.loads(body)
-        except (ValueError, RecursionError):
+        except (ValueError, TypeError, RecursionError):
             return
         if isinstance(parsed, dict) and any(key in parsed for key in _MODEL_REQUEST_KEYS):
             self.request(parsed)

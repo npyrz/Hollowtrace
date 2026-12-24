@@ -10,6 +10,9 @@ the Python API. The JSON report has its own `schema_version`.
 - A `context_recorder` fixture for pytest. A test that uses it fails by itself if a tool result did not
   arrive intact or the check could not finish. `@pytest.mark.context_policy` and the
   `hollowtrace_config` setting choose the policy.
+- ContextLoss reads Bedrock Converse requests. `recorder.on_aws_request` connects it to `boto3`.
+- ContextLoss reads Ollama requests. They have no call IDs, so results are matched by tool name and
+  content. If that leaves more than one possibility, the run is incomplete.
 
 ## 0.1.1 (2026-12-24)
 

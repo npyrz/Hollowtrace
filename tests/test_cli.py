@@ -387,3 +387,16 @@ def test_version() -> None:
     from hollowtrace import __version__
 
     assert hollowtrace("--version").stdout.strip() == f"hollowtrace {__version__}"
+
+
+def test_a_saved_pair_without_call_ids_is_matched_by_the_name_in_the_request(
+    tmp_path: Path,
+) -> None:
+    sent = {"role": "tool", "tool_name": "list_orders", "content": "[1]"}
+    (tmp_path / "result.json").write_text("[1, 2]", encoding="utf-8")
+    (tmp_path / "request.json").write_text(json.dumps({"messages": [sent]}), encoding="utf-8")
+    pair = ("--result", "result.json", "--request", "request.json")
+    done = hollowtrace("contextloss", *pair, "--json", cwd=tmp_path)
+    assert done.returncode == 1
+    [finding] = json.loads(done.stdout)["findings"]
+    assert (finding["code"], finding["where"]["tool"]) == ("missing-record", "list_orders")
