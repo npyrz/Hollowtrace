@@ -157,6 +157,17 @@ def nothing_compared() -> Problem:
     )
 
 
+def unmatched_run(where: Mapping[str, Any], count: int) -> Problem:
+    return Problem(
+        "unmatched-run",
+        f"{plural(count, 'run')} of this tool cannot be matched with a call in the requests",
+        "Capture the request that follows, under the same trace ID. If the model knows the tool "
+        "by another name, use recorder.tool(name=...). If the provider keeps the history, pass "
+        "each reply to recorder.reply.",
+        where,
+    )
+
+
 def not_delivered(where: Mapping[str, Any]) -> Problem:
     return Problem(
         "not-delivered",

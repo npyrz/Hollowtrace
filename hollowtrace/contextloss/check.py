@@ -17,7 +17,14 @@ from hollowtrace.contextloss.decode import Decoded, decode, parse_container
 from hollowtrace.contextloss.diff import Ambiguity, Comparison, Difference, canonical, compare
 from hollowtrace.contextloss.paths import Item, Path, generalize, innermost_key, show
 from hollowtrace.contextloss.policy import Allow, ContextPolicy
-from hollowtrace.contextloss.requests import RequestView, ToolOutput, read_request
+from hollowtrace.contextloss.requests import (
+    RequestView,
+    SeenCall,
+    ToolOutput,
+    read_reply,
+    read_request,
+)
+from hollowtrace.contextloss.runs import Run, match_runs
 from hollowtrace.contextloss.trace import Event
 from hollowtrace.report import Finding, Instance, Note, Problem, Report, Suppressed
 
@@ -108,9 +115,16 @@ def _check_trace(
     results: dict[str, list[tuple[int, Event]]] = defaultdict(list)
     failed: dict[str, Event] = {}
     stages: dict[str, list[tuple[int, Event]]] = defaultdict(list)
+    runs: list[tuple[int, Event]] = []
+    replies: list[tuple[int, Sequence[SeenCall]]] = []
     for order, event in observed:
         if event.kind == "request":
             requests.append(_open_request(event, order, len(requests) + 1, out))
+        elif event.kind == "tool_run":
+            runs.append((order, event))
+        elif event.kind == "reply":
+            if event.payload is not None:
+                replies.append((order, read_reply(event.value())))
         elif event.call_id is None:
             continue
         elif event.kind == "tool_result":
@@ -120,6 +134,7 @@ def _check_trace(
         else:
             failed[event.call_id] = event
 
+    unclear = _name_runs(trace_id, runs, requests, replies, results, stages, failed, out)
     calls: list[_Call] = []
     for call_id, recorded in results.items():
         order, event = recorded[0]
@@ -131,16 +146,13 @@ def _check_trace(
             out.errors.append(messages.unavailable(where, "tool result", event.unavailable))
             out.calls.append({**where, "status": "unavailable"})
         else:
-            raw = event.value()
-            if isinstance(raw, str):
-                parsed = parse_container(raw)
-                raw = raw if parsed is None else parsed
+            raw = _structured(event.value())
             calls.append(_Call(trace_id, call_id, order, where["tool"], raw, canonical(raw)))
 
     names = [_Candidate(call_id, e.tool, order) for call_id, [(order, e), *_] in results.items()]
     names += [_Candidate(call_id, e.tool, 0) for call_id, e in failed.items()]
     _name_loose_outputs(requests, names, calls, policy, out)
-    known = set(results) | set(failed)
+    known = set(results) | set(failed) | unclear
     _report_uncaptured(trace_id, requests, known, policy, out)
     for call_id, event in failed.items():
         if call_id not in results:
@@ -237,8 +249,76 @@ def _name_loose_outputs(
 
 
 def _is_intact(call: _Call, output: ToolOutput) -> bool:
-    value, _ = _read_parts(call.raw, output.parts_for(call.raw))
-    return canonical(value) == call.text
+    return _equals(call.raw, output)
+
+
+def _equals(raw: Any, output: ToolOutput) -> bool:
+    value, _ = _read_parts(raw, output.parts_for(raw))
+    return canonical(value) == canonical(raw)
+
+
+def _structured(raw: Any) -> Any:
+    """A tool may return JSON as text. Its structure is what counts."""
+    parsed = parse_container(raw) if isinstance(raw, str) else None
+    return raw if parsed is None else parsed
+
+
+def _name_runs(
+    trace_id: str,
+    recorded: Sequence[tuple[int, Event]],
+    requests: Sequence[_Request],
+    replies: Sequence[tuple[int, Sequence[SeenCall]]],
+    results: dict[str, list[tuple[int, Event]]],
+    stages: dict[str, list[tuple[int, Event]]],
+    failed: dict[str, Event],
+    out: _Results,
+) -> set[str]:
+    """Turn the runs of wrapped tools into results of the calls they answer.
+
+    Returns the calls that could belong to several runs.
+    """
+    if not recorded:
+        return set()
+    runs: list[Run] = []
+    for order, event in recorded:
+        tool = event.tool or "tool"
+        if event.payload is None:
+            where = {"trace_id": trace_id, "tool": tool}
+            out.errors.append(messages.unavailable(where, "tool result", event.unavailable))
+            continue
+        value = event.value()
+        raw = _structured(value.get("result"))
+        text = None if value.get("failed") else canonical(raw)
+        runs.append(Run(order, tool, value.get("arguments"), raw, text))
+    views = [(r.order, r.view) for r in requests if r.view is not None]
+    found = match_runs(runs, views, replies, _equals)
+
+    # Without call IDs, a run gets one of its own and is matched by name later.
+    without_ids = {name for _, view in views for name in view.loose_calls}
+    without_ids |= {name for _, view in views for name, _ in view.loose_outputs if name}
+    unmatched: dict[str, int] = defaultdict(int)
+    for run in found.unmatched:
+        if run.tool in without_ids:
+            found.calls[f"{run.tool} run {runs.index(run) + 1}"] = run
+        else:
+            unmatched[run.tool] += 1
+    for tool, count in unmatched.items():
+        out.errors.append(messages.unmatched_run({"trace_id": trace_id, "tool": tool}, count))
+
+    for call_id, run in found.calls.items():
+        if run.text is None:
+            failed.setdefault(call_id, Event("call_failed", trace_id, call_id, run.tool))
+            continue
+        payload = json.dumps(run.result)
+        event = Event("tool_result", trace_id, call_id, run.tool, payload=payload)
+        # Recorded by hand or by a callback as well: the earlier one is closer to the tool.
+        both = sorted([*results.get(call_id, []), (run.order, event)], key=lambda e: e[0])
+        if len(both) == 2:
+            order, later = both.pop()
+            name = "tool return" if later is event else "recorded result"
+            stages[call_id].insert(0, (order, replace(later, kind="stage", stage=name)))
+        results[call_id] = both
+    return found.unclear_calls
 
 
 def _report_uncaptured(

@@ -200,7 +200,8 @@ def _kept_deleted(scenario: Mapping[str, Any], terminal: Terminal, width: int) -
 def _place(where: Mapping[str, Any]) -> str:
     parts = []
     if "tool" in where:
-        parts.append(f"{where['tool']} ({where['call_id']})")
+        call = f" ({where['call_id']})" if "call_id" in where else ""
+        parts.append(f"{where['tool']}{call}")
     elif "call_id" in where:
         parts.append(str(where["call_id"]))
     if "path" in where:

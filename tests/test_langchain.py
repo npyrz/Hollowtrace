@@ -245,3 +245,21 @@ def test_content_blocks_are_compared_by_their_text() -> None:
     agent = create_agent(_model(), [list_orders])
     _ask(agent, {"callbacks": [ContextCallback(recorder)]}, "invoke")
     assert (recorder.check().status, recorder.check().details["comparisons"]) == ("clean", 2)
+
+
+def test_a_wrapped_function_under_a_langchain_tool_shows_what_the_tool_itself_dropped() -> None:
+    recorder = ContextRecorder()
+    fetch = recorder.tool(name="list_orders")(lambda region: ORDERS)
+
+    @tool
+    def list_orders(region: str) -> list[dict[str, Any]]:
+        """List the orders of a region."""
+        return fetch(region)[:40]
+
+    agent = create_agent(_model(), [list_orders])
+    _ask(agent, {"callbacks": [ContextCallback(recorder)]}, "invoke")
+    report = recorder.check()
+    assert codes(report) == [("missing-record", "$[*]", 60)] * 2
+    assert not report.errors
+    steps = {f.where["transition"]["first_changed"] for f in report.findings}
+    assert steps == {"stage recorded result"}
