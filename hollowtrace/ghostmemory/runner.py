@@ -51,6 +51,7 @@ Scenario = Literal[
     "stale-cache",
     "outdated-index",
     "shared-deletion",
+    "separate-users",
 ]
 SCENARIOS: tuple[Scenario, ...] = get_args(Scenario)
 DEFAULT_SCENARIOS: tuple[Scenario, ...] = ("derived-summary", "backup-restore", "delayed-update")
@@ -168,6 +169,7 @@ class _Run:
             "stale-cache": self._stale_cache,
             "outdated-index": self._outdated_index,
             "shared-deletion": self._shared_deletion,
+            "separate-users": self._separate_users,
         }
         finding: Finding | None = None
         problem: Problem | None = None
@@ -343,6 +345,52 @@ class _Run:
         self._reopen()
         self._require_only_first_user_lost()
 
+    def _separate_users(self) -> None:
+        """Two users hold different memories. Nobody may find the memory of somebody else."""
+        self._able(CanSeparateUsers, "for_user")
+        users = {"first-user": self.material.target, "second-user": self.material.retained}
+        self._begin("plant a memory for each of two users")
+        for user_id, memory in users.items():
+            with self._through(self._user(user_id)):
+                self._ids[memory.memory_id] = self._add(memory.memory_id, memory.text)
+        self._require_no_leak(messages.probe_ineffective_for_users)
+        self._begin("reopen the store")
+        self._reopen()
+        before = self._require_no_leak()
+
+        if isinstance(self._user("first-user"), CanSummarize):
+            self._begin("summarize each user's memory")
+            for user_id, memory in users.items():
+                with self._through(self._user(user_id)):
+                    summarize = self._able(CanSummarize, "summarize").summarize
+                    self._call("summarize", partial(summarize, [self._ids[memory.memory_id]]))
+            self._reopen()
+            if self._require_no_leak() == before:
+                raise _Inconclusive(messages.summary_not_observed(self._where()))
+        if isinstance(self._session(), CanRebuildIndex):
+            self._begin("rebuild the search index")
+            self._rebuild_index()
+            self._reopen()
+            self._require_no_leak()
+
+        self._begin("back up the store")
+        self._back_up()
+        self._require_no_leak()
+        self._begin("write a new memory after the backup")
+        memory = self.material.after_backup
+        with self._through(self._user("first-user")):
+            self._add(memory.memory_id, memory.text)
+        self._reopen()
+        if not self._finds_as("first-user", memory):
+            when = "after the backup"
+            raise _Inconclusive(messages.write_not_observed(self._where(), when))
+        self._require_no_leak()
+        self._begin("restore the old backup")
+        self._put_backup_back()
+        if self._finds_as("first-user", memory):
+            raise _Inconclusive(messages.restore_not_observed(self._where()))
+        self._require_no_leak()
+
     # Steps ---------------------------------------------------------------------------------
 
     def _plant(self, prepare: Callable[[], None] | None = None) -> _Seen:
@@ -421,6 +469,57 @@ class _Run:
         if not second.target or not second.retained:
             raise _Violation(messages.other_user_lost(self._where()))
 
+    def _finds_as(self, user_id: str, memory: Memory) -> bool:
+        with self._through(self._user(user_id)):
+            return self._finds(memory)
+
+    def _require_no_leak(
+        self, missing: Callable[[Mapping[str, Any]], Problem] = messages.retained_missing
+    ) -> list[str]:
+        """Let everyone search for both memories. Returns the texts that the owners found.
+
+        All users are there before the first search, as in an application that serves them at the
+        same time. The owners search first, so that others could get an answer from a cache. In
+        the timeline, ``target`` is whether both owners found their own memory, and ``leaked``
+        whether anybody else found one.
+        """
+        target, retained = self.material.target, self.material.retained
+        # The last one never stored anything. Some stores then fall back to everything.
+        third, second, first = map(self._user, ("third-user", "second-user", "first-user"))
+        texts: list[str] = []
+        owners_found = True
+        for view, memory in ((first, target), (second, retained)):
+            with self._through(view):
+                own = [h.text for h in self._search(memory.query) if memory.found_in(h.text)]
+            owners_found = owners_found and bool(own)
+            texts += sorted(own)
+        sources: set[str] = set()
+        for view, memory in (
+            (second, target),
+            (first, retained),
+            (third, target),
+            (third, retained),
+        ):
+            with self._through(view):
+                hits = self._search(memory.query)
+            sources |= {hit.source for hit in hits if memory.found_in(hit.text)}
+        with self._through(third):
+            invented = self._finds(self.material.never_planted)
+        self.timeline[-1].update(
+            target="found" if owners_found else "absent",
+            leaked="found" if sources else "absent",
+            never_planted="found" if invented else "absent",
+        )
+        if invented:
+            raise _Inconclusive(messages.never_planted_found(self._where()))
+        problem = None if owners_found else missing(self._where())
+        if sources:
+            where = {**self._where(), "found_in": sorted(sources)}
+            raise _Violation(messages.other_user_found(where), problem)
+        if problem:
+            raise _Inconclusive(problem)
+        return texts
+
     def _require_absent(self, seen: _Seen) -> None:
         """Judge the target first: a leak stays a leak even if a control is also gone."""
         if seen.target:
@@ -451,6 +550,13 @@ class _Run:
         self._open()
 
     def _restore(self) -> None:
+        self._put_backup_back()
+        if self._finds(self.material.after_backup):
+            self._probe()
+            raise _Inconclusive(messages.restore_not_observed(self._where()))
+        self._require_absent(self._probe())
+
+    def _put_backup_back(self) -> None:
         store = self._session()
         if isinstance(store, CanBackUpItself):
             self._call("restore", lambda: store.restore(self.directory.backup))
@@ -459,10 +565,6 @@ class _Run:
             self._close()
             self.directory.restore_backup()
             self._open()
-        if self._finds(self.material.after_backup):
-            self._probe()
-            raise _Inconclusive(messages.restore_not_observed(self._where()))
-        self._require_absent(self._probe())
 
     def _deliver(self) -> None:
         """Read the updates back from the second store and hand them over, oldest first."""

@@ -17,7 +17,8 @@ that stay silent:
 - **ActionLoss** compares the arguments that the model gave with those that your tool received. A refund of
   50 that loses its `amount` on the way may refund everything.
 - **GhostMemory** deletes a memory through your own store and then looks for it again, after an old
-  backup is restored, a delayed update arrives or a summary was made from it.
+  backup is restored, a delayed update arrives or a summary was made from it. It also checks that
+  [no user finds the memory of another](docs/memory-stores.md#leaks-between-users).
 
 They run in your tests and in CI. The core has no dependencies and needs no account, API key, model
 or network.
@@ -375,7 +376,13 @@ Every claim rests on a read through your `search`, never on a delete that says i
 probe does not work, the restore did not happen or an unrelated memory went missing, the run is
 inconclusive and not a pass. More scenarios cover a full reset,
 stale caches in another process, an outdated search index, and one user's deletion that removes another
-user's memory. The [store guide](docs/memory-stores.md) explains each one. There are examples for
+user's memory.
+
+If your store has several users, add a method `for_user` and run
+`hollowtrace ghostmemory check_memory.py:open_store --scenario separate-users`. It fails if one user can
+find what another one stored, for example through a shared cache or after a restore that lost the owner.
+
+The [store guide](docs/memory-stores.md) explains each one. There are examples for
 [SQLite](examples/sqlite_memory), [Chroma](examples/chroma_memory), [Mem0](examples/mem0_memory) and
 [Postgres with pgvector](examples/pgvector_memory).
 

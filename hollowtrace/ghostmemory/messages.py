@@ -74,11 +74,44 @@ def other_user_lost(where: Mapping[str, Any]) -> Finding:
     )
 
 
+_FIX_LEAK = {
+    "summarize each user's memory": "Build every summary from the memories of one user, and "
+    "limit searches in summaries to that user as well.",
+    "rebuild the search index": "Write the user into the index with every memory, and "
+    "filter by it.",
+    "restore the old backup": "Back up the user of every memory, and restore it with the memory.",
+}
+
+
+def other_user_found(where: Mapping[str, Any]) -> Finding:
+    return Finding(
+        "other-user-memory-found",
+        "One user found the memory of another user",
+        _FIX_LEAK.get(
+            where["event"],
+            "Filter every search by its user, inside the store. If results are cached, make the "
+            "user a part of the key. Do not keep the current user in a shared connection.",
+        ),
+        1,
+        where,
+    )
+
+
+def probe_ineffective_for_users(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "probe-ineffective",
+        "A user did not find their own memory, so a search that finds nothing proves nothing",
+        "Make for_user() return a store that adds and finds the memories of that user.",
+        where,
+    )
+
+
 def users_not_separate(where: Mapping[str, Any]) -> Problem:
     return Problem(
         "users-not-separate",
         "One user found the memory of another, so their deletions cannot be told apart",
-        "Make for_user() return a store that searches only that user's memories.",
+        "Make for_user() return a store that searches only that user's memories. The scenario "
+        "separate-users checks that alone.",
         where,
     )
 

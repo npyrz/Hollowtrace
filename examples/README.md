@@ -10,8 +10,8 @@ code never imports Hollowtrace.
 | [`coding_agents`](coding_agents) | ContextLoss with the real Codex or Antigravity and an MCP server | `hollowtrace contextloss check_agents.py:codex`, or `:antigravity` |
 | [`sqlite_memory`](sqlite_memory) | GhostMemory with a store that keeps deletion records outside its backup | `hollowtrace ghostmemory check_memory.py:open_store` |
 | [`chroma_memory`](chroma_memory) | GhostMemory with Chroma on disk | `hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario delayed-update` |
-| [`mem0_memory`](mem0_memory) | GhostMemory with Mem0 and local Qdrant, for several users | `hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion` |
-| [`pgvector_memory`](pgvector_memory) | GhostMemory with Postgres and pgvector, for several users | `hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion` |
+| [`mem0_memory`](mem0_memory) | GhostMemory with Mem0 and local Qdrant, for several users | `hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion --scenario separate-users` |
+| [`pgvector_memory`](pgvector_memory) | GhostMemory with Postgres and pgvector, for several users | `hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion --scenario separate-users` |
 | [`ci`](ci/hollowtrace.yml) | All of them in GitHub Actions, except `claude_code` and `coding_agents` | Copy the file into your repository |
 
 Only `claude_code` and `coding_agents` call a model. They need the agent, signed in, and use a little of your

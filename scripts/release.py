@@ -297,7 +297,7 @@ STORE_EXAMPLES = (
     Example(
         "mem0_memory",
         "hollowtrace ghostmemory check_memory.py:open_store "
-        "--scenario backup-restore --scenario shared-deletion",
+        "--scenario backup-restore --scenario shared-deletion --scenario separate-users",
         "memory_store.py",
         "        self._apply_deletions()\n\n    def remember",
         "\n    def remember",
@@ -306,7 +306,7 @@ STORE_EXAMPLES = (
     Example(
         "pgvector_memory",
         "hollowtrace ghostmemory check_memory.py:open_store "
-        "--scenario backup-restore --scenario shared-deletion",
+        "--scenario backup-restore --scenario shared-deletion --scenario separate-users",
         "memory_store.py",
         '"DELETE FROM memories WHERE id IN (SELECT id FROM deleted)"',
         '"DELETE FROM memories WHERE text IN (SELECT text FROM memories NATURAL JOIN deleted)"',

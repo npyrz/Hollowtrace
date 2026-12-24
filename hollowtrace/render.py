@@ -10,6 +10,7 @@ from hollowtrace.report import Finding, Instance, Note, Problem, Report, Suppres
 from hollowtrace.terminal import Terminal, printable
 
 _TITLES = {"contextloss": "ContextLoss", "ghostmemory": "GhostMemory"}
+_KEPT = {"reset": "everything was erased", "separate-users": "nobody found another user's memory"}
 _POSITION = re.compile(r"\[(\d+)\]")
 
 
@@ -91,6 +92,12 @@ def timeline(scenario: Mapping[str, Any], terminal: Terminal) -> list[str]:
         target = step.get("target")
         if target is None:
             state = terminal.dim("not probed")
+        elif step.get("leaked") == "found":
+            state = terminal.red(f"{terminal.sign('found')} found by another user")
+        elif "leaked" in step:
+            state = f"{terminal.sign('found')} found by its user only"
+            if target == "absent":
+                state = f"{terminal.sign('absent')} not found by its user"
         elif target == "absent":
             verified = True
             state = f"{terminal.sign('absent')} absent"
@@ -213,7 +220,7 @@ def _scenarios(report: Report, terminal: Terminal) -> list[str]:
 def _kept_deleted(scenario: Mapping[str, Any], terminal: Terminal, width: int) -> str:
     probes = sum("target" in step for step in scenario["timeline"])
     name = scenario["scenario"]
-    text = "everything was erased" if name == "reset" else "stays deleted"
+    text = _KEPT.get(name, "stays deleted")
     padding = " " * (width - len(name))
     return (
         f"  {terminal.green(terminal.sign('ok'))} {terminal.bold(name)}{padding}  {text}  "
@@ -259,7 +266,11 @@ def _note(item: Note, terminal: Terminal) -> str:
 def _clean_line(report: Report, terminal: Terminal) -> str:
     sign = terminal.green(terminal.sign("ok"))
     if report.check == "ghostmemory":
-        return f"  {sign} Nothing that was deleted came back"
+        names = {scenario["scenario"] for scenario in report.details.get("scenarios", ())}
+        lines = ["Nothing that was deleted came back"] if names != {"separate-users"} else []
+        if "separate-users" in names:
+            lines.append("No user found the memory of another user")
+        return "\n".join(f"  {sign} {line}" for line in lines)
     checked = {
         "Every tool result arrived intact": ("comparisons", "comparison"),
         "Every argument reached its tool": ("arguments_compared", "call"),

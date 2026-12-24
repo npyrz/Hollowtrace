@@ -1,6 +1,6 @@
 """Check that memories deleted from Mem0 stay deleted, and that users do not affect each other.
 
-hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion
+hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion --scenario separate-users
 
 Uses the real library with local Qdrant. No account, model or network is needed.
 """  # noqa: E501
