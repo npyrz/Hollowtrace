@@ -128,6 +128,7 @@ ignore = ["N818", "RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "ARG"]
 "hollowtrace/langchain.py" = ["ARG002"]  # LangChain decides what a callback receives
+"hollowtrace/claude_code/*" = ["S603"]  # it runs Claude Code and the server that the user names
 "scripts/*" = ["S"]
 "validation/*" = ["S"]
 "examples/*" = ["S"]
