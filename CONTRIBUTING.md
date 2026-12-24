@@ -35,6 +35,10 @@ says so and fails.
 detector. [`validation/README.md`](validation/README.md) explains the setup, which downloads about
 1 GB.
 
+`python scripts/check.py --stores` runs the examples with Chroma, Mem0 and pgvector. It needs
+`python -m pip install -e ".[dev,stores]"` and a Postgres server, see
+[`examples/README.md`](examples/README.md). CI does this on Linux.
+
 ## Good first contributions
 
 - **Add a memory store.** [Contribute an adapter](docs/memory-stores.md#contribute-an-adapter) lists

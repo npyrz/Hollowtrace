@@ -56,6 +56,13 @@ dev = [
     "ruff>=0.11",
     "types-jsonschema>=4.23",
 ]
+# For the store examples, which have a CI job of their own.
+stores = [
+    "chromadb>=1.5",
+    "mem0ai>=2.2",
+    "pgvector>=0.5",
+    "psycopg[binary]>=3.3",
+]
 
 [tool.hatch.version]
 path = "hollowtrace/__init__.py"

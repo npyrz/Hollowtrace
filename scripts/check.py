@@ -5,6 +5,8 @@ Setup, in a virtual environment: python -m pip install -e ".[dev]"
   python scripts/check.py         everything that works offline
   python scripts/check.py --full  the same, then the seven public validation cases
                                   (run python validation/prepare.py once before)
+  python scripts/check.py --stores  only the examples with Chroma, Mem0 and pgvector
+                                  (needs the "stores" extra and Postgres in TEST_POSTGRES_URL)
 
 Exit codes: 0 every check ran and passed, 1 a check failed, 2 a check could not run.
 """
@@ -61,14 +63,18 @@ STEPS = (
     Step("example regressions", release.example_regressions),
 )
 FULL = (*STEPS, Step("public validation", validation))
+STORES = (Step("store examples", release.store_examples),)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--full", action="store_true", help="also run the public validation cases")
-    steps = FULL if parser.parse_args().full else STEPS
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--full", action="store_true", help="also run the public validation cases")
+    choice.add_argument("--stores", action="store_true", help="run only the store examples")
+    options = parser.parse_args()
+    steps = FULL if options.full else STORES if options.stores else STEPS
 
     # Every check starts out as not run. Only its own success can change that to passed.
     outcomes = dict.fromkeys((step.name for step in steps), "incomplete")

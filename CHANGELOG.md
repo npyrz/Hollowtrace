@@ -17,6 +17,7 @@ the Python API. The JSON report has its own `schema_version`.
 - Three GhostMemory scenarios. `stale-cache` searches in a second session that was open during the deletion,
   `outdated-index` rebuilds the search index after it, and `shared-deletion` checks that one user's deletion
   leaves another user's memories alone. They run only if you name them.
+- Examples that connect GhostMemory to Chroma, Mem0 and Postgres with pgvector.
 - ContextLoss reads Bedrock Converse requests. `recorder.on_aws_request` connects it to `boto3`.
 - ContextLoss reads Ollama requests. They have no call IDs, so results are matched by tool name and
   content. If that leaves more than one possibility, the run is incomplete.

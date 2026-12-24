@@ -229,8 +229,9 @@ Every claim rests on a read through your `search`, never on a delete that says i
 probe does not work, the restore did not happen or an unrelated memory went missing, the run is
 inconclusive and not a pass. More scenarios cover a full reset,
 stale caches in another process, an outdated search index, and one user's deletion that removes another
-user's memory. The [store guide](docs/memory-stores.md) explains each one and how to connect Mem0, a
-vector database or a remote service.
+user's memory. The [store guide](docs/memory-stores.md) explains each one. There are examples for
+[SQLite](examples/sqlite_memory), [Chroma](examples/chroma_memory), [Mem0](examples/mem0_memory) and
+[Postgres with pgvector](examples/pgvector_memory).
 
 ## Tested against seven public cases
 

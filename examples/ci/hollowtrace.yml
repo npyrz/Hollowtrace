@@ -24,3 +24,34 @@ jobs:
       - name: Deleted memories stay deleted
         working-directory: examples/sqlite_memory
         run: hollowtrace ghostmemory check_memory.py:open_store
+
+  # Keep the steps for the store that you use. Only pgvector needs the database.
+  stores:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: python -m pip install hollowtrace chromadb mem0ai pgvector "psycopg[binary]"
+
+      - name: Deleted memories stay out of Chroma
+        working-directory: examples/chroma_memory
+        run: hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario delayed-update
+
+      - name: Deleted memories stay out of Mem0
+        working-directory: examples/mem0_memory
+        run: hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion
+
+      - name: Deleted memories stay out of Postgres
+        working-directory: examples/pgvector_memory
+        run: hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion
+        env:
+          TEST_POSTGRES_URL: postgresql://postgres:test@localhost:5432/postgres
