@@ -8,7 +8,7 @@ Independent checks share one report format:
   delayed update or a summary.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 from hollowtrace.contextloss import Allow, ContextPolicy, ContextRecorder, Fact
 from hollowtrace.ghostmemory import Hit, Update, Workspace, check_memory
