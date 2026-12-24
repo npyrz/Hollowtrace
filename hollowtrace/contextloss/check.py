@@ -196,6 +196,13 @@ def _check_call(
         out.errors.append(messages.not_delivered(call.where))
         out.calls.append({**call.where, "status": "not-delivered"})
         return
+    if policy.history != "all":
+        # An application may ask for a title or a moderation verdict before it answers. Such a
+        # request says nothing about this call, but only if a later one does.
+        start = next((n for n, r in enumerate(later) if _concerns(call, r.view)), 0)
+        for request in later[:start]:
+            out.notes.append(messages.side_request({**call.where, "request": request.index}))
+        later = later[start:]
     if policy.history == "first":
         later = later[:1]
 
@@ -217,15 +224,26 @@ def _check_call(
     compared: list[int] = []
     # A conversation sends the same text again with every request. Compare it once.
     known: dict[tuple[str, ...], tuple[list[Difference], Comparison, Decoded | None]] = {}
-    delivered = False
+    delivered = False  # or possibly delivered, in a request that cannot be read
+    unread = False
     for request in later:
         if request.view is None:
+            delivered = True
             continue
         outputs = [o for o in request.view.outputs if o.call_id == call.call_id]
         if len(outputs) > 1:
             out.errors.append(
                 messages.repeated_output({**call.where, "request": request.index}, len(outputs))
             )
+            delivered = True
+            continue
+        if not outputs and call.call_id in request.view.unread_ids:
+            if not unread:
+                out.errors.append(messages.unread_call({**call.where, "request": request.index}))
+            delivered = unread = True
+            continue
+        if not outputs and request.view.unlabelled_outputs:
+            delivered = True  # one of them may be this result, and the error is already reported
             continue
         if outputs:
             sent = outputs[0].parts
@@ -259,6 +277,17 @@ def _check_call(
     else:
         status = "intact" if compared else "not-compared"
     out.calls.append({**call.where, "status": status, "requests": compared})
+
+
+def _concerns(call: _Call, view: RequestView | None) -> bool:
+    """Whether a request mentions this call, or cannot be read well enough to rule it out."""
+    return (
+        view is None
+        or view.unlabelled_outputs > 0
+        or call.call_id in view.call_ids
+        or call.call_id in view.unread_ids
+        or any(output.call_id == call.call_id for output in view.outputs)
+    )
 
 
 def _may_be_absent(call: _Call, view: RequestView, delivered: bool, policy: ContextPolicy) -> bool:

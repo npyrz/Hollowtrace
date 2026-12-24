@@ -3,6 +3,15 @@
 Hollowtrace follows [semantic versioning](https://semver.org). Before 1.0, a minor version can change
 the Python API. The JSON report has its own `schema_version`.
 
+## Unreleased
+
+### Fixed
+
+- ContextLoss no longer reports a missing result when an unrelated request, such as one for a title,
+  goes out before the request that delivers it. It adds a `side-request` note instead.
+- A result sent in a form that ContextLoss cannot read, such as Bedrock Converse or Ollama's native
+  API, makes the run incomplete. It is no longer reported as lost.
+
 ## 0.1.0 (2026-12-23)
 
 First version.

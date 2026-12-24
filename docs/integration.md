@@ -181,7 +181,11 @@ stay complete:
 | --- | --- |
 | `paired` (default) | While the tool call is in the request, its result must be too. Dropping both together is noted but allowed |
 | `all` | Every later request must carry every earlier result |
-| `first` | Only the first request after the result is checked |
+| `first` | Only the first request that mentions the call is checked |
+
+Your application may send an unrelated request through the same client before it delivers the result,
+for example to write a title. With `paired` and `first`, such a request is noted and skipped if a later
+one mentions the call. If none does, the result counts as missing. `all` accepts no exceptions.
 
 With OpenAI Responses and `previous_response_id`, older results live on OpenAI's side. Hollowtrace
 checks each result in the request that sends it.
@@ -217,6 +221,8 @@ reason and what to change. The usual ones:
 | --- | --- |
 | `not-delivered` | The request went through a client without the hook, or under another trace ID |
 | `uncaptured-result` | A tool result was sent that nobody recorded. Record it, or pass `--ignore-uncaptured` |
+| `unrecognized-request` | The provider uses another format. Record the [neutral form](#other-providers) |
+| `unlabelled-output` | The provider sends no call IDs, like Ollama's native API. Record the neutral form |
 | `ambiguous-call` | Two conversations share a trace ID, or a call ID was used twice |
 | `ambiguous-records` | Records changed and have no usable key. Add `--key` |
 
