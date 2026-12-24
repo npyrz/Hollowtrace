@@ -133,8 +133,42 @@ def list_orders(region: str) -> list[dict]: ...
 offline. The [integration guide](docs/integration.md) covers Anthropic, Gemini, Bedrock, Ollama,
 LangChain, async clients, threads, other providers and rules for data that you drop on purpose.
 
-What it reports: missing records and fields, changed values and types, additions, JSON that was cut
-in the middle, results that vanished from later requests and results sent under the wrong call ID.
+### With a real model
+
+We gave Claude Code a shop tool that returns 60 orders, and put a row limit of 20 between the tool and
+the model:
+
+<!-- generated: claude-output -->
+> How many EU orders are there, and how many of them are refunded? Answer in one sentence.
+>
+> **claude-haiku-5-5:** There are 20 EU orders, and 2 of them (EU-0007 and EU-0014) are refunded.
+
+```text
+$ hollowtrace contextloss recorded.jsonl
+ContextLoss  recorded.jsonl
+
+  ✗ 40 of 60 records never reached the model request  missing-record
+    tool    mcp__shop__list_orders (toolu_01CwVCy6pss5WQXjaMhjuVtb)
+    path    $[*]
+    lost    between the tool result and request 2 (record stages to narrow this down)
+    which   positions 20–59 (--show-keys prints order_id)
+    fix     Look between the tool result and the request for a limit, slice or token
+            budget. Send every record, or compute the answer from the full result and
+            send that instead.
+
+  violation  1 violation, 0 errors
+```
+
+Recorded on 2026-12-24 with Claude Code 2.1.358.
+<!-- end -->
+
+The right answer is 60 orders, 8 of them refunded. Nothing told the model that 40 were missing, so its
+answer sounds as sure as a correct one. [`examples/claude_code`](examples/claude_code) has the recording
+and the check. You can run it with a Claude subscription, without an API key.
+
+### What it reports
+
+Missing records and fields, changed values and types, additions, JSON that was cut in the middle, results that vanished from later requests and results sent under the wrong call ID.
 Empty, `null`, `0`, `false` and absent are five different things. A lost order counts once, however
 many fields it has. Reordering is not a loss.
 

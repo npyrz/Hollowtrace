@@ -23,6 +23,7 @@ from release import ROOT, outside, snippets
 
 IMAGES = "docs/images"
 RESULTS = ROOT / "validation" / "results" / "results.json"
+CLAUDE = ROOT / "examples" / "claude_code"
 
 
 # Running the tool ------------------------------------------------------------------------------
@@ -56,6 +57,18 @@ def snippet_output(markdown: str, command: str) -> str:
             (folder / name).write_text(code, encoding="utf-8")
         output = hollowtrace(*command.split()[1:], cwd=folder, expect=1).strip()
     return f"```text\n$ {command}\n{output}\n```"
+
+
+def claude_output() -> str:
+    """What was recorded when Claude Code ran with the row limit, and what the check says to it."""
+    run = json.loads((CLAUDE / "recorded.json").read_text(encoding="utf-8"))
+    command = "hollowtrace contextloss recorded.jsonl"
+    output = hollowtrace(*command.split()[1:], cwd=CLAUDE, expect=1).strip()
+    return (
+        f"> {run['question']}\n>\n> **{run['model']}:** {run['answer']}\n\n"
+        f"```text\n$ {command}\n{output}\n```\n\n"
+        f"Recorded on {run['date']} with Claude Code {run['claude_code']}."
+    )
 
 
 # Reading the results ---------------------------------------------------------------------------
@@ -230,6 +243,7 @@ def sections(readme: str, results: Results, drawn: dict[str, tuple[str, str]]) -
         "demo-contextloss": _image("demo-contextloss.svg", drawn),
         "demo-ghostmemory": _image("demo-ghostmemory.svg", drawn),
         "contextloss-output": snippet_output(readme, orders),
+        "claude-output": claude_output(),
         "ghostmemory-output": snippet_output(readme, store),
         "results-image": _themed("results", drawn),
         "results-origin": (
