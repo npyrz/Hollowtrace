@@ -6,6 +6,7 @@ follows it. This page shows where to take them.
 - [Record the raw result](#record-the-raw-result)
 - [Record the request](#record-the-request): [OpenAI](#openai), [Anthropic](#anthropic),
   [Gemini](#gemini), [Amazon Bedrock](#amazon-bedrock), [Ollama](#ollama), [other providers](#other-providers)
+- [LangChain and LangGraph](#langchain-and-langgraph)
 - [Several conversations at once](#several-conversations-at-once)
 - [Find the stage that lost data](#find-the-stage-that-lost-data)
 - [Allow what you drop on purpose](#allow-what-you-drop-on-purpose)
@@ -134,6 +135,31 @@ def run(recorder: ContextRecorder) -> None:
     sent = '{"total": 100, "status": "open"}'  # the text your code really sends
     recorder.request({"tool_outputs": [{"call_id": "call_1", "content": sent}]})
 ```
+
+## LangChain and LangGraph
+
+One callback records both sides. Your tools and your model stay as they are, whichever provider you use:
+
+```python
+from hollowtrace.langchain import ContextCallback
+
+
+def test_the_agent_sees_every_order(context_recorder):
+    agent.invoke(question, {"callbacks": [ContextCallback(context_recorder)]})
+```
+
+It works with `invoke`, `stream` and their async versions, with parallel calls, and in any chain or graph
+that calls tools with a tool call.
+
+- **What it compares.** The result as the tool gave it to LangChain, and the messages as the model class
+  got them. So it finds what middleware, reducers and your own nodes drop in between.
+- **What it does not see.** Rows that a tool leaves out itself, before it returns, and changes that the
+  model class makes when it builds the HTTP request. For the second, attach the
+  [HTTP hook](#record-the-request) to the model and pass `ContextCallback(recorder, requests=False)`.
+- **Conversations** are told apart by LangGraph's `thread_id`. An open `recorder.trace(...)` block takes
+  precedence.
+- A tool that you call with plain arguments has no call ID and is not recorded. The run is then
+  incomplete, not clean.
 
 ## Several conversations at once
 
