@@ -32,7 +32,7 @@ from hollowtrace.ghostmemory import DEFAULT_SCENARIOS, SCENARIOS, check_memory
 from hollowtrace.render import render
 from hollowtrace.report import EXIT_INCOMPLETE, Problem, Report
 from hollowtrace.targets import TargetError, call_target, describe_error, load_target, split_target
-from hollowtrace.terminal import Terminal
+from hollowtrace.terminal import Terminal, printable
 
 _EXIT_CODES = "exit codes: 0 clean, 1 confirmed violation, 2 invalid input or incomplete run"
 
@@ -40,7 +40,9 @@ _EXIT_CODES = "exit codes: 0 clean, 1 confirmed violation, 2 invalid input or in
 def main(arguments: Sequence[str] | None = None) -> int:
     """Run the command line and return the exit code."""
     parser = _parser()
-    options = parser.parse_args(arguments)
+    given, server_command = _split_command(sys.argv[1:] if arguments is None else arguments)
+    options = parser.parse_args(given)
+    options.server_command = server_command
     if options.command is None:
         parser.print_help(sys.stderr)
         return EXIT_INCOMPLETE
@@ -60,6 +62,15 @@ def main(arguments: Sequence[str] | None = None) -> int:
         return EXIT_INCOMPLETE
 
 
+def _split_command(arguments: Sequence[str]) -> tuple[list[str], list[str]]:
+    """Take off the command of an MCP server, which may have options that look like ours."""
+    given = [*arguments]
+    if given[:1] != ["claude"] or "--" not in given:
+        return given, []
+    end = given.index("--")
+    return given[:end], given[end + 1 :]
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hollowtrace",
@@ -71,6 +82,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", title="commands")
     _add_demo(commands)
     _add_contextloss(commands)
+    _add_claude(commands)
     _add_ghostmemory(commands)
     return parser
 
@@ -116,6 +128,56 @@ def _add_contextloss(commands: Any) -> None:
     pair.add_argument("--result", type=Path, metavar="FILE", help="the raw tool result as JSON")
     pair.add_argument("--request", type=Path, metavar="FILE", help="the model request body as JSON")
     pair.add_argument("--call-id", metavar="ID", help="needed if the request has several outputs")
+    _add_policy(check)
+    _add_output(check)
+    check.set_defaults(run=_run_contextloss)
+
+
+def _add_claude(commands: Any) -> None:
+    check = commands.add_parser(
+        "claude",
+        help="ask Claude Code a question, and check what it received from your MCP server",
+        usage="%(prog)s QUESTION (--mcp NAME | -- COMMAND ...) [options]",
+        description="Run your own Claude Code once with one MCP server, and compare what the\n"
+        "server returned with what the model received. This uses your Claude account.",
+        epilog=f"""examples:
+  hollowtrace claude "How many orders are open?" --mcp shop
+  hollowtrace claude "How many orders are open?" --tool list_orders -- python server.py
+
+Rows that get lost inside the server are not seen. Wrap the function for that:
+https://github.com/npyrz/hollowtrace/blob/master/docs/integration.md
+
+{_EXIT_CODES}""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    check.add_argument("question", metavar="QUESTION", help="what to ask Claude")
+    check.add_argument(
+        "--mcp",
+        metavar="NAME",
+        help="a server from .mcp.json in this folder, or one that you added with claude mcp add",
+    )
+    check.add_argument(
+        "--tool",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="let Claude use this tool; repeat for more. Without it, Claude may use the tools "
+        "that the server marks as read-only",
+    )
+    check.add_argument("--model", default="haiku", metavar="NAME", help="default: haiku")
+    check.add_argument(
+        "--timeout",
+        type=float,
+        default=300,
+        metavar="SECONDS",
+        help="stop Claude Code after this time, by default 300",
+    )
+    _add_policy(check)
+    _add_output(check)
+    check.set_defaults(run=_run_claude)
+
+
+def _add_policy(check: argparse.ArgumentParser) -> None:
     policy = check.add_argument_group("policy")
     policy.add_argument(
         "--key",
@@ -146,13 +208,11 @@ def _add_contextloss(commands: Any) -> None:
     policy.add_argument(
         "--config", type=Path, metavar="FILE", help="read the [contextloss] table of a TOML file"
     )
-    _add_output(check)
     check.add_argument(
         "--show-keys",
         action="store_true",
         help="print record keys such as order numbers; they come from your data",
     )
-    check.set_defaults(run=_run_contextloss)
 
 
 def _add_ghostmemory(commands: Any) -> None:
@@ -240,6 +300,54 @@ def _run_contextloss(options: argparse.Namespace) -> int:
         _debug(options, error.cause)
         return _refuse(options, "contextloss", target, "invalid-target", f"Cannot run it: {error}")
     return _finish(options, report)
+
+
+def _run_claude(options: argparse.Namespace) -> int:
+    from hollowtrace import claude_code
+
+    target = f"claude with {options.mcp or 'an MCP server'}"
+    try:
+        policy = _policy(options)
+    except PolicyError as error:
+        return _refuse(options, "contextloss", target, "invalid-policy", str(error), "claude")
+    command = options.server_command
+    if bool(command) == (options.mcp is not None):
+        message = "Give either --mcp NAME, or -- and the command that starts the MCP server"
+        return _refuse(options, "contextloss", target, "invalid-input", message, "claude")
+    try:
+        if command:
+            server = claude_code.Server("server", command[0], tuple(command[1:]))
+        else:
+            server = claude_code.find_server(options.mcp)
+        claude_code.find_claude()  # before anything is started
+        _say(f"Starting {server.name} with {Path(server.command).name}, from {server.source}")
+        tools = claude_code.allowed_tools(claude_code.list_tools(server), options.tool)
+        _say(f"Asking Claude Code ({options.model}), which may use {', '.join(tools)}")
+        answer = claude_code.ask(
+            options.question,
+            server,
+            tools,
+            model=options.model,
+            timeout=options.timeout,
+            show_errors=options.debug,
+        )
+    except claude_code.SetupError as error:
+        problem = Problem("invalid-target", str(error), error.fix)
+        return _finish(options, Report("contextloss", target, errors=(problem,)))
+    _say(f"Claude answered: {answer.text}")
+    for tool in answer.denied:
+        _say(f"Claude also wanted to use {tool}. Allow it with --tool {tool}")
+    for tool in answer.two_versions:
+        _say(
+            f"{tool} returned structured data and a text that says something else. Claude Code "
+            "gives the model only the structured data, so only that was compared"
+        )
+    sys.stderr.flush()
+    return _finish(options, claude_code.check_answer(answer, policy, target))
+
+
+def _say(text: str) -> None:
+    print(printable(text), file=sys.stderr)
 
 
 def _check_function(options: argparse.Namespace, policy: ContextPolicy) -> Report:
@@ -334,9 +442,16 @@ def _run_ghostmemory(options: argparse.Namespace) -> int:
     return _finish(options, report)
 
 
-def _refuse(options: argparse.Namespace, check: str, target: str, code: str, message: str) -> int:
+def _refuse(
+    options: argparse.Namespace,
+    check: str,
+    target: str,
+    code: str,
+    message: str,
+    command: str | None = None,
+) -> int:
     """Report unusable input in the same format as any other result."""
-    fix = f"See hollowtrace {check} --help."
+    fix = f"See hollowtrace {command or check} --help."
     return _finish(options, Report(check, target, errors=(Problem(code, message, fix),)))
 
 

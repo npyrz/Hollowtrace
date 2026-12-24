@@ -6,7 +6,7 @@ follows it. This page shows where to take them.
 - [Record the raw result](#record-the-raw-result): [with a wrapper](#with-a-wrapper), [by hand](#by-hand)
 - [Record the request](#record-the-request): [OpenAI](#openai), [Anthropic](#anthropic),
   [Gemini](#gemini), [Amazon Bedrock](#amazon-bedrock), [Ollama](#ollama), [other providers](#other-providers)
-- [Claude Code](#claude-code)
+- [Claude Code](#claude-code): [with one command](#with-one-command), [with your own script](#with-your-own-script)
 - [Codex and Antigravity](#codex-and-antigravity)
 - [LangChain and LangGraph](#langchain-and-langgraph)
 - [Several conversations at once](#several-conversations-at-once)
@@ -232,6 +232,41 @@ def run(recorder: ContextRecorder) -> None:
 ```
 
 ## Claude Code
+
+### With one command
+
+Try your own MCP server without writing code. Run this in the root folder of your project:
+
+```bash
+hollowtrace claude "How many orders are open?" --mcp shop
+hollowtrace claude "How many orders are open?" --tool list_orders -- python server.py
+```
+
+The first form takes a server from `.mcp.json`, or one that you added with `claude mcp add`. The second starts
+the command after `--`. Hollowtrace puts a small proxy between Claude Code and the server, asks your question
+once, and compares each result that the server returned with what the next model request carried.
+
+- **It asks a real model** through the Claude Code that is installed here, and counts towards your
+  subscription or API key. The default model is `haiku`. `--model` changes it.
+- **Your tools really run.** Without `--tool`, Claude may only use the ones that the server marks with
+  `readOnlyHint`. The server decides that, so name the tools yourself if you do not trust it. Claude has none
+  of its built-in tools, and your settings and `CLAUDE.md` are not loaded.
+- **It cannot see what gets lost inside the server.** If a query stops at 20 rows, the server returns 20,
+  and 20 arrive. Clean then means that Claude Code passed everything on. To check the server as well,
+  record the raw result there, as described [below](#with-your-own-script).
+- The usual finding is a result that is too large. Claude Code then gives the model only a preview.
+- If a result has structured data and a text, Claude Code gives the model only the structured data. If the text
+  says something else, the command mentions it.
+- The arguments of the calls are not compared. [ActionLoss](#check-the-arguments) needs the wrapper.
+- Claude Code asks before it uses a server from `.mcp.json` for the first time. This command does not, because you
+  name the server. Look at the file first if you did not write it.
+- Servers behind a URL and servers from plugins are not supported. `.mcp.json` is only read in the current
+  folder.
+
+The answer of Claude and the messages of the server go to stderr. The options for rules, keys and output are
+those of `hollowtrace contextloss`. This was tested with Claude Code 2.1.358.
+
+### With your own script
 
 Claude Code can write every request it sends to a folder. So you can check what its model received from
 your MCP server, with the login it already has. A Claude subscription is enough. If `ANTHROPIC_API_KEY`

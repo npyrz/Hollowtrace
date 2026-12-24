@@ -141,8 +141,19 @@ LangChain, async clients, threads, other providers and rules for data that you d
 
 ### With a real model
 
-We gave Claude Code a shop tool that returns 60 orders, and put a row limit of 20 between the tool and
-the model:
+If you use Claude Code, try it on your own MCP server. This asks your question once, with the login that
+Claude Code already has:
+
+```bash
+hollowtrace claude "How many orders are open?" --mcp shop
+```
+
+It compares what the server returned with what the model received, for example when a result was too large.
+It cannot see rows that get lost inside the server. [The guide](docs/integration.md#with-one-command) says
+which tools Claude may use and what else to know.
+
+To find a loss inside the server, record the raw result there. We gave Claude Code a shop tool that
+returns 60 orders, and put a row limit of 20 between the tool and the model:
 
 <!-- generated: claude-output -->
 > How many EU orders are there, and how many of them are refunded? Answer in one sentence.
@@ -502,7 +513,8 @@ a real backup, deletes, reopens the store and probes again after every event.
 
 ## Privacy
 
-Everything stays on your machine. There is no telemetry. Reports, errors and logs name fields,
+Everything stays on your machine, except that `hollowtrace claude` starts your Claude Code, which talks to its
+model as usual. There is no telemetry. Reports, errors and logs name fields,
 counts and positions, never values. `--show-keys` adds record keys such as order numbers. Traces are
 kept in memory, and saving one needs `include_raw_values=True`, because it contains your prompts and
 tool results. [What a report reveals](docs/privacy.md) lists the metadata that stays visible.

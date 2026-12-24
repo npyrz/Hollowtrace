@@ -1,6 +1,7 @@
 # What a report reveals
 
-Hollowtrace runs on your machine and sends nothing anywhere. It has no telemetry, no update check and
+Hollowtrace runs on your machine and sends nothing anywhere. One command starts a program that does:
+[`hollowtrace claude`](#hollowtrace-claude). Hollowtrace has no telemetry, no update check and
 no account. No module in the package imports networking code, and a test makes sure of that.
 
 It does see sensitive data, because it reads complete tool results and prompts. This page says where
@@ -39,6 +40,17 @@ If a field name is sensitive in itself, do not publish the report.
 
 Output that your own code prints goes to stderr unchanged, so that `--json` stays valid. Hollowtrace
 does not filter it.
+
+## `hollowtrace claude`
+
+This command starts your Claude Code, which sends your question and the results of your tools to the model
+provider that it is set up for, as it always does. Hollowtrace itself opens no connection.
+
+- The model requests, the tool results and the settings of the MCP server, with its environment variables, are
+  in a temporary folder during the run. It is deleted at the end, also after a timeout or Ctrl-C. If that
+  fails, the command prints where the folder is.
+- The answer of Claude goes to stderr. It can quote your data, so do not run this in a public CI log.
+- Claude Code saves no session. An empty folder with the name of your project can stay in its own directory.
 
 ## Telemetry in other libraries
 
