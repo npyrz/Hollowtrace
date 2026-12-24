@@ -71,7 +71,8 @@ For maintainers. Publishing needs no token, but PyPI must know the workflow. Do 
 
 1. Set `__version__` in `hollowtrace/__init__.py` and date the entry in `CHANGELOG.md`.
 2. Merge that, then publish a GitHub release with the tag `v` plus the version.
-3. `.github/workflows/publish.yml` checks the tag, runs every check and uploads the package.
+3. `.github/workflows/publish.yml` checks the tag, runs every check, then builds the package in a clean job
+   from the exact versions in `.github/build-requirements.txt` and uploads it.
 
 A version on PyPI can never be replaced, only followed by a new one.
 
