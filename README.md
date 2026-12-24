@@ -449,7 +449,7 @@ These numbers belong to their authors and the systems they tested.
 These are the known gaps, in the order we would like to close them. There are no dates. If one of them
 matters to you, [open an issue](https://github.com/npyrz/hollowtrace/issues).
 
-- **Examples for more memory stores.** Today there is one, for SQLite.
+- **Examples for more memory stores,** beyond SQLite, Chroma, Mem0 and pgvector.
 - **More request formats,** beyond OpenAI, Anthropic, Gemini, Bedrock, Ollama and the neutral one.
 
 ## Contributing
