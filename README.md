@@ -227,8 +227,10 @@ class FixedStore(Store):
 
 Every claim rests on a read through your `search`, never on a delete that says it worked. If the
 probe does not work, the restore did not happen or an unrelated memory went missing, the run is
-inconclusive and not a pass. The [store guide](docs/memory-stores.md) explains each scenario and how
-to connect Mem0, a vector database or a remote service.
+inconclusive and not a pass. More scenarios cover a full reset,
+stale caches in another process, an outdated search index, and one user's deletion that removes another
+user's memory. The [store guide](docs/memory-stores.md) explains each one and how to connect Mem0, a
+vector database or a remote service.
 
 ## Tested against seven public cases
 
