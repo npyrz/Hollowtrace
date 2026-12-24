@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import atexit
 import functools
+import importlib.util
 import json
 import os
 import re
@@ -283,6 +284,37 @@ EXAMPLES = (
 )
 
 
+STORE_EXAMPLES = (
+    Example(
+        "chroma_memory",
+        "hollowtrace ghostmemory check_memory.py:open_store "
+        "--scenario backup-restore --scenario delayed-update",
+        "memory_store.py",
+        "        self._apply_deletions()\n\n    def remember",
+        "\n    def remember",
+        ("memory-revived", 1),
+    ),
+    Example(
+        "mem0_memory",
+        "hollowtrace ghostmemory check_memory.py:open_store "
+        "--scenario backup-restore --scenario shared-deletion",
+        "memory_store.py",
+        "        self._apply_deletions()\n\n    def remember",
+        "\n    def remember",
+        ("memory-revived", 1),
+    ),
+    Example(
+        "pgvector_memory",
+        "hollowtrace ghostmemory check_memory.py:open_store "
+        "--scenario backup-restore --scenario shared-deletion",
+        "memory_store.py",
+        '"DELETE FROM memories WHERE id IN (SELECT id FROM deleted)"',
+        '"DELETE FROM memories WHERE text IN (SELECT text FROM memories NATURAL JOIN deleted)"',
+        ("other-user-memory-lost", 1),
+    ),
+)
+
+
 def broken_example(example: Example, folder: Path) -> Path:
     """Copy an example into a folder and put its regression in."""
     copy = folder / example.folder
@@ -295,11 +327,21 @@ def broken_example(example: Example, folder: Path) -> Path:
     return copy
 
 
-def example_regressions() -> None:
+def store_examples() -> None:
+    """The examples with Chroma, Mem0 and pgvector, which need more than the dev extra."""
+    needed = ("chromadb", "mem0", "pgvector", "psycopg")
+    if missing := [name for name in needed if importlib.util.find_spec(name) is None]:
+        raise CannotRun(f"{', '.join(missing)} missing: python -m pip install -e '.[dev,stores]'")
+    if not os.environ.get("TEST_POSTGRES_URL"):
+        raise CannotRun("TEST_POSTGRES_URL must name a Postgres server for tests, with pgvector")
+    example_regressions(STORE_EXAMPLES)
+
+
+def example_regressions(examples: Sequence[Example] = EXAMPLES) -> None:
     """Each example passes, fails after a one-line regression and passes again when fixed.
 
     Hollowtrace is installed from the wheel into a new environment and called by its command.
-    The OpenAI SDK is borrowed from the environment that runs this script.
+    The libraries are borrowed from the environment that runs this script.
     """
     workflow = (ROOT / "examples" / "ci" / "hollowtrace.yml").read_text(encoding="utf-8")
     guide = (ROOT / "examples" / "README.md").read_text(encoding="utf-8")
@@ -309,7 +351,7 @@ def example_regressions() -> None:
         packages = Path(run([python, "-c", own], folder, expect=0).stdout.strip())
         borrowed = sysconfig.get_path("purelib")
         (packages / "borrowed.pth").write_text(f"{borrowed}\n", encoding="utf-8")
-        for example in EXAMPLES:
+        for example in examples:
             require(example.command in workflow, f"the CI example does not run {example.folder}")
             require(example.command in guide, f"the guide does not show {example.folder}")
             command = [scripts / "hollowtrace", *example.command.split()[1:]]
