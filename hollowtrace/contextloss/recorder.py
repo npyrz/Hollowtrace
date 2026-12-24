@@ -151,6 +151,11 @@ class ContextRecorder:
             self.request(parsed)
 
     @property
+    def in_trace(self) -> bool:
+        """Whether a :meth:`trace` block is open here."""
+        return self._trace.get() != DEFAULT_TRACE
+
+    @property
     def events(self) -> tuple[Event, ...]:
         with self._lock:
             return tuple(self._events)
