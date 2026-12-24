@@ -124,7 +124,7 @@ client = OpenAI(http_client=http)
 
 [`examples/openai_agent`](examples/openai_agent) is a complete check with the OpenAI SDK that runs
 offline. The [integration guide](docs/integration.md) covers Anthropic, Gemini, Bedrock, Ollama,
-async clients, threads, other providers and rules for data that you drop on purpose.
+LangChain, async clients, threads, other providers and rules for data that you drop on purpose.
 
 What it reports: missing records and fields, changed values and types, additions, JSON that was cut
 in the middle, results that vanished from later requests and results sent under the wrong call ID.

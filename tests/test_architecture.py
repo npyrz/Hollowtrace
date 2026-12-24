@@ -12,7 +12,7 @@ PACKAGE = Path(__file__).resolve().parent.parent / "hollowtrace"
 
 
 # Modules that extend another tool. That tool loads them, or the user imports them by name.
-OPTIONAL = {"pytest_plugin.py": {"pytest"}}
+OPTIONAL = {"pytest_plugin.py": {"pytest"}, "langchain.py": {"langchain_core"}}
 
 
 def imports(path: Path) -> set[str]:
