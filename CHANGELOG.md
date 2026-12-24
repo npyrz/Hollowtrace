@@ -3,7 +3,7 @@
 Hollowtrace follows [semantic versioning](https://semver.org). Before 1.0, a minor version can change
 the Python API. The JSON report has its own `schema_version`.
 
-## Unreleased
+## 0.1.1 (2026-12-24)
 
 ### Added
 
@@ -12,6 +12,7 @@ the Python API. The JSON report has its own `schema_version`.
 - GhostMemory accepts `async` stores, and a `search` that returns dictionaries or pairs with a score. A
   result it cannot read is explained.
 - CI runs every check on macOS as well.
+- The package is on PyPI: `pip install hollowtrace`.
 
 ### Fixed
 
