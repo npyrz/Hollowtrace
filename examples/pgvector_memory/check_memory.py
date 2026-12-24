@@ -1,6 +1,6 @@
 """Check that memories deleted from Postgres stay deleted, and that users do not affect each other.
 
-hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion
+hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion --scenario separate-users
 
 Needs a Postgres server for tests with pgvector, and its address in TEST_POSTGRES_URL. Every
 scenario gets a schema of its own, which is dropped at the end.

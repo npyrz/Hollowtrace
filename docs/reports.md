@@ -92,7 +92,8 @@ For GhostMemory, `where` holds the `scenario`, the first offending `event` and i
 `store`, the `retrieval_path` and the labels under which the memory was `found_in`.
 `details.scenarios` has an entry per scenario with its `outcome`, the full `timeline`, and `retained`,
 `persisted` and `revived`. Each of these three is `true`, `false`, or `null` if the run did not get
-far enough to know.
+far enough to know. In `separate-users` they are always `null`. There, `target` in the timeline says whether both users
+found their own memory, and `leaked` whether anybody found the memory of someone else.
 
 `schema_version` changes when a field is removed or gets a different meaning. New fields and new
 codes can appear without that. The same input gives the same report, apart from the version.
@@ -128,6 +129,7 @@ These two are about the arguments that the model gave to a tool (ActionLoss):
 | `memory-persisted` | The memory was still found after its deletion. It never disappeared |
 | `memory-revived` | The memory was verifiably gone, and a later event brought it back |
 | `other-user-memory-lost` | One user's deletion also removed a memory of another user |
+| `other-user-memory-found` | One user found a memory of another user |
 
 ## Errors
 
@@ -151,7 +153,7 @@ Any of these makes the run `incomplete`.
 | `unreadable-history` | The provider shortened the history on its side, and a fact may be gone |
 | `ambiguous-call` | A call ID appears more than once where it must be unique |
 | `ambiguous-records` | Records differ and cannot be paired without guessing |
-| `probe-ineffective` | The planted memory was not found before its deletion |
+| `probe-ineffective` | The planted memory was not found before its deletion, or not by its own user |
 | `retained-control-missing` | An unrelated memory disappeared |
 | `never-planted-found` | Search returned a marker that was never stored |
 | `summary-not-observed` | Search did not change after summarizing |

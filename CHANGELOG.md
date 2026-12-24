@@ -7,6 +7,8 @@ the Python API. The JSON report has its own `schema_version`.
 
 ### Added
 
+- GhostMemory has a new scenario, `separate-users`. It reports `other-user-memory-found` if one user can find the
+  memory of another, also after a summary, a new search index or a restored backup.
 - ContextLoss checks that facts which you name survive when the history of a conversation is summarized or cut.
   Use `--fact NAME=TEXT`, `[[contextloss.fact]]` or `ContextPolicy(facts=[Fact(...)])`. The finding is `missing-fact`.
   A run that never shortened the history is incomplete.

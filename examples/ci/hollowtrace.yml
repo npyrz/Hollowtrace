@@ -48,10 +48,10 @@ jobs:
 
       - name: Deleted memories stay out of Mem0
         working-directory: examples/mem0_memory
-        run: hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion
+        run: hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion --scenario separate-users
 
       - name: Deleted memories stay out of Postgres
         working-directory: examples/pgvector_memory
-        run: hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion
+        run: hollowtrace ghostmemory check_memory.py:open_store --scenario backup-restore --scenario shared-deletion --scenario separate-users
         env:
           TEST_POSTGRES_URL: postgresql://postgres:test@localhost:5432/postgres

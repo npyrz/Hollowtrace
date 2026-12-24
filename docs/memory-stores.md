@@ -28,7 +28,7 @@ every new session, so the store must open what an earlier session wrote.
 | `apply_update(update)` | for `delayed-update` | Handle a write from a queue, a replica or another device |
 | `reset()` | for `reset` | Delete everything |
 | `rebuild_index()` | for `outdated-index` | Bring the search index up to date |
-| `for_user(user_id)` | for `shared-deletion` | Return the store as this user sees it |
+| `for_user(user_id)` | for `shared-deletion` and `separate-users` | Return the store as this user sees it |
 | `backup(target)`, `restore(source)` | no | Only for stores that keep data outside the workspace |
 
 Any of them may be `async`, and so may the function that opens the store. All of a scenario runs in one
@@ -70,8 +70,9 @@ that was never stored.
 | `stale-cache` | A second session searches and stays open. The first one deletes the memory. Then the second one searches again | no |
 | `outdated-index` | The memory is deleted. Then the search index is rebuilt, twice | no |
 | `shared-deletion` | Two users store the same text. One deletes it, and the other must keep it | no |
+| `separate-users` | Two users store different memories. Nobody may find the memory of someone else, also after a backup is restored | no |
 
-Choose the last four by name, for example `--scenario stale-cache --scenario reset`. `--scenario` replaces
+Choose the last five by name, for example `--scenario stale-cache --scenario reset`. `--scenario` replaces
 the default list, so name everything that should run.
 
 Different failures have different names:
@@ -79,6 +80,7 @@ Different failures have different names:
 - `memory-persisted`: the memory was still found right after the deletion. It never disappeared.
 - `memory-revived`: its absence was verified first, and a later event brought it back.
 - `other-user-memory-lost`: one user's deletion also removed what another user had stored.
+- `other-user-memory-found`: one user found what another user had stored.
 
 A backup restore counts only if it really happened. Hollowtrace writes another memory after the
 backup and expects it to be gone after the restore. A delayed delivery counts only if an unrelated
@@ -107,9 +109,29 @@ def for_user(self, user_id):
     return Adapter(self.client, user_id)
 ```
 
-Both users store the same text, because that is where a store that keeps equal texts only once goes wrong.
+Hollowtrace uses the views of several users in turns. If your store keeps the current user in a shared
+connection, set it again before every call, as your application has to.
+
+In `shared-deletion`, both users store the same text, because that is where a store that keeps equal texts only once goes wrong.
 If the returned store has a `reset`, it is tested as well. It must do what your application does when one
 user deletes everything they have. `close` is only called on the store that `for_user` came from.
+
+### Leaks between users
+
+`separate-users` plants one memory for each of two users. Then each of them searches for both, and so does a
+third user who never stored anything. The owner always searches first, so a cache that forgets whose answer
+it holds is found too. The check is repeated after every step:
+
+1. in the same session, and after the store is reopened
+2. after each user's memory is summarized, if the store of `for_user` has `summarize`
+3. after the search index is rebuilt, if your store has `rebuild_index`
+4. after a backup, a new memory and the restore of that backup
+
+Search has to find each memory for its own user. If it does not, the run is inconclusive, because a
+search that finds nothing proves nothing.
+
+It tests the user filter behind `for_user`, so let that take the same way as your agent. It does not test who
+may log in as whom, whether one user can delete by the ID of another, or what the model says.
 
 ## Where to put things
 
@@ -158,7 +180,7 @@ Exit code 2 means that a control failed, so neither a pass nor a violation would
 | `probe-ineffective` | Search did not find the memory before the deletion. The query does not match, or the limit is too small |
 | `backup-empty` | The store writes its files outside `workspace.data` |
 | `restore-not-observed` | The store still uses the old files, often an open connection or a cache |
-| `users-not-separate` | `for_user` returns a store that also searches other users' memories |
+| `users-not-separate` | `for_user` returns a store that also searches other users' memories. `separate-users` reports that as a violation |
 | `capability-missing` | The scenario needs an optional method. Add it, or choose scenarios with `--scenario` |
 | `adapter-error` | Your store raised an error. Run again with `--debug` to see the traceback |
 
