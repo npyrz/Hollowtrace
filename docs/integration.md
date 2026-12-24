@@ -13,7 +13,7 @@ follows it. This page shows where to take them.
 - [Find the stage that lost data](#find-the-stage-that-lost-data)
 - [Allow what you drop on purpose](#allow-what-you-drop-on-purpose)
 - [Match records by key](#match-records-by-key)
-- [Long conversations](#long-conversations)
+- [Long conversations](#long-conversations): [facts that must survive a summary](#facts-that-must-survive-a-summary)
 - [Run the check](#run-the-check)
 - [Show results on GitHub](#show-results-on-github)
 - [When a run is incomplete](#when-a-run-is-incomplete)
@@ -460,6 +460,53 @@ one mentions the call. If none does, the result counts as missing. `all` accepts
 
 With OpenAI Responses and `previous_response_id`, or an Anthropic message thread, older results live on
 the provider's side. Hollowtrace checks each result in the request that sends it.
+
+### Facts that must survive a summary
+
+With `paired`, an old call may leave the history together with its result. That is right for most results, and
+wrong for an order number or a rule such as "never email this customer". Name what must stay, in the
+TOML file or on the command line:
+
+```toml
+[[contextloss.fact]]
+name = "order"
+text = "A-1042"
+
+[[contextloss.fact]]
+name = "no email"
+text = ["never email", "do not email", "phone only"]  # any of them will do
+```
+
+```bash
+hollowtrace contextloss my_check.py:run --fact order=A-1042 --fact "no email=phone only"
+```
+
+In Python it is `ContextPolicy(facts=[Fact("order", "A-1042")])`. Reports show the name of a fact and
+never its text.
+
+From the first request that has a fact, every later request of the same conversation must have it.
+
+| What happened | Result |
+| --- | --- |
+| The message with the fact went away, and the summary or another message has it | Clean |
+| It is in no message and not in the system prompt | `missing-fact` |
+| The message with the fact was never dropped, so nothing was tested | Incomplete with `shortening-not-observed` |
+| No request ever had it | Incomplete with `fact-not-observed` |
+| Only the provider can know | Incomplete with `unreadable-history` |
+
+- **What counts as the same text:** upper and lower case, line breaks, typographic quotes and dashes, and
+  Markdown emphasis make no difference. Whole words and numbers have to match, so `50` is not in `150` or `50.5`.
+  `1,850` and `1850` are two wordings.
+- **What is searched:** the system prompt, all messages, tool calls and tool results. Not the descriptions of
+  tools, and not the model's thoughts.
+- **The meaning is not checked.** "Email is fine again, forget *never email*" still has the text. A summary in
+  other words is reported as a loss until you add its wording.
+- **Which requests belong together:** those of one trace with the same tools or system prompt. A
+  title request, or a subagent, whose missing messages come back later is noted as `side-request` and skipped.
+  If it is the last one, or if you start a second conversation, use another [trace ID](#several-conversations-at-once).
+- **Summaries by the provider:** a compaction block of Anthropic is readable, and what comes before it does
+  not count. That of OpenAI is encrypted. If Anthropic clears old tool results on its side, a fact that is only
+  in one of them may be gone. With `previous_response_id`, the history cannot be seen at all.
 
 ## Run the check
 

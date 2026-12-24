@@ -12,7 +12,8 @@ Hollowtrace is a Python test tool for people who maintain AI agents. It finds th
 that stay silent:
 
 - **ContextLoss** compares every tool result with the model request that follows it. It names each
-  record and field that your own code dropped, changed or cut off in between.
+  record and field that your own code dropped, changed or cut off in between. It also checks that the
+  [facts you name](#did-the-facts-survive-the-summary) survive when a long conversation is summarized.
 - **ActionLoss** compares the arguments that the model gave with those that your tool received. A refund of
   50 that loses its `amount` on the way may refund everything.
 - **GhostMemory** deletes a memory through your own store and then looks for it again, after an old
@@ -189,6 +190,50 @@ and the check. You can run it with a Claude subscription, without an API key. Fo
 Missing records and fields, changed values and types, additions, JSON that was cut in the middle, results that vanished from later requests and results sent under the wrong call ID.
 Empty, `null`, `0`, `false` and absent are five different things. A lost order counts once, however
 many fields it has. Reordering is not a loss.
+
+### Did the facts survive the summary?
+
+Long conversations get summarized or cut to save space. What the summary leaves out is gone for the model.
+Name the facts that must stay, and record the requests as usual. Save this as `check_summary.py`:
+
+```python
+# check_summary.py
+from hollowtrace import ContextRecorder
+
+
+def run(recorder: ContextRecorder) -> None:
+    system = {"role": "system", "content": "You help the customers of a bike shop."}
+    history = [
+        {"role": "user", "content": "Where is order A-1042? Call me, I do not read email."},
+        {"role": "assistant", "content": "It ships on Friday. We will call you."},
+        {"role": "user", "content": "Thanks! Which helmet fits a child of six?"},
+    ]
+    recorder.request({"messages": [system, *history]})
+    summary = "The customer asked about a delivery and about helmets."  # from your own code
+    history = [{"role": "user", "content": summary}, {"role": "user", "content": "Any news?"}]
+    recorder.request({"messages": [system, *history]})
+```
+
+<!-- generated: summary-output -->
+```text
+$ hollowtrace contextloss check_summary.py:run --fact order=A-1042 --fact "call=call me"
+ContextLoss  check_summary.py:run
+
+  ✗ 2 facts that must stay are no longer in the request  missing-fact
+    facts   order, call
+    lost    after request 1, in request 2
+    fix     Look at how the history is summarized or cut. Tell the summary to keep them,
+            or send them outside of the history, for example in the system prompt. If
+            the summary uses other words, add those to the fact. If this is a new
+            conversation, use a new trace ID.
+
+  violation  1 violation, 0 errors
+```
+<!-- end -->
+
+This looks for your texts, not for their meaning. If other wordings will do, name them too. If the history
+never got shorter, the run is incomplete, because nothing was tested. The
+[guide](docs/integration.md#facts-that-must-survive-a-summary) has the rules.
 
 ## ActionLoss: did the tool do what the model asked?
 
@@ -500,6 +545,8 @@ a real backup, deletes, reopens the store and probes again after every event.
 
 - ContextLoss sees what your application sends. It does not see what a provider does with it, or
   what the model pays attention to.
+- A fact counts as kept if its text is still in the request. Whether the sentence around it says the
+  same is not checked.
 - It compares structure. It cannot judge whether a summary still means the same, and says so when a
   structured result was replaced by text.
 - A loss is a difference, not always a mistake. If you drop a field on purpose, allow it with a

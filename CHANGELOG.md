@@ -7,6 +7,9 @@ the Python API. The JSON report has its own `schema_version`.
 
 ### Added
 
+- ContextLoss checks that facts which you name survive when the history of a conversation is summarized or cut.
+  Use `--fact NAME=TEXT`, `[[contextloss.fact]]` or `ContextPolicy(facts=[Fact(...)])`. The finding is `missing-fact`.
+  A run that never shortened the history is incomplete.
 - `hollowtrace claude "QUESTION" --mcp NAME` checks what Claude Code received from your MCP server, without any
   code. It uses the Claude Code that is installed, with its login. It does not see what gets lost inside the
   server.

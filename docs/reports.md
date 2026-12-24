@@ -68,7 +68,8 @@ expects, and with 2 otherwise.
       }
     ],
     "comparisons": 1,
-    "arguments_compared": 0
+    "arguments_compared": 0,
+    "facts_checked": 0
   }
 }
 ```
@@ -82,6 +83,8 @@ expects, and with 2 otherwise.
 | `where.transition` | The last step where the data was intact, and the first where it was not |
 | `where.requests` | Every request of the conversation that shows the loss, counted from 1. Empty for a lost argument |
 | `details.arguments_compared` | Calls of wrapped tools whose arguments were compared |
+| `details.facts_checked` | Facts of your policy whose message was dropped, so that the check says something |
+| `where.facts` | The names of the facts that got lost at the same place |
 | `instances[].path` | Exact position in the tool result, counted from 0 |
 | `instances[].key` | The record's key. Only with `--show-keys` |
 
@@ -109,6 +112,7 @@ codes can appear without that. The same input gives the same report, apart from 
 | `cut-off-text` | A plain text result is shorter than it was |
 | `replaced-by-text` | Structured data became prose. Hollowtrace does not judge whether it says the same |
 | `wrong-result` | The request sends the result of another call under this call ID |
+| `missing-fact` | A fact that you named is gone after the history was summarized or cut |
 
 These two are about the arguments that the model gave to a tool (ActionLoss):
 
@@ -142,6 +146,9 @@ Any of these makes the run `incomplete`.
 | `unlabelled-output` | A tool output has no call ID, and its tool name and content fit no single result |
 | `unmatched-run` | A run of a tool wrapped with `recorder.tool` fits no call in the requests, or several |
 | `unclear-argument` | An argument is missing under its name, but its value arrived under another, or something could not be recorded |
+| `fact-not-observed` | No request has a fact that you named |
+| `shortening-not-observed` | The message with a fact never left the history, so nothing was tested |
+| `unreadable-history` | The provider shortened the history on its side, and a fact may be gone |
 | `ambiguous-call` | A call ID appears more than once where it must be unique |
 | `ambiguous-records` | Records differ and cannot be paired without guessing |
 | `probe-ineffective` | The planted memory was not found before its deletion |
@@ -168,6 +175,6 @@ Any of these makes the run `incomplete`.
 | `python-repr` | The result was sent as a Python `repr` |
 | `other-media` | Images or files in the tool output were not compared |
 | `history-trimmed` | A later request dropped a call together with its result |
-| `side-request` | A request before the delivery mentions neither the call nor its result, and a later one does |
+| `side-request` | A request before the delivery mentions neither the call nor its result, and a later one does. With facts: it does not continue the conversation |
 | `uncaptured-result` | A tool output was skipped because of `--ignore-uncaptured` |
 | `unused-rule` | A rule in your policy matched nothing |

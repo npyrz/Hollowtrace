@@ -23,7 +23,8 @@ that data can show up.
   a trace ID
 - Counts, positions, lengths and types
 - The target as you typed it, including the path
-- The policy: paths, selectors such as `orders[order_id=12]`, and reasons
+- The policy: paths, selectors such as `orders[order_id=12]`, reasons, and the names of facts. Never the texts
+  of facts, but a text on the command line also ends up in the history of your shell and in a CI log
 - For an exception, its type, file name and line number
 
 If a field name is sensitive in itself, do not publish the report.
