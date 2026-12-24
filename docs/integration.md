@@ -220,15 +220,49 @@ checks each result in the request that sends it.
 hollowtrace contextloss my_check.py:run --config hollowtrace.toml
 ```
 
-The function receives a new recorder and may be `async`. In pytest, create the recorder yourself:
+The function receives a new recorder and may be `async`.
+
+### In pytest
+
+Installing Hollowtrace adds a fixture. There is nothing to import or to call at the end:
+
+```python
+def test_every_order_reaches_the_model(context_recorder):
+    run_my_agent(context_recorder)
+```
+
+The test fails if something was lost, and also if the check could not finish, for example because no
+request was captured. If the test itself fails first, you see that failure and not the report.
+
+Set the policy for the whole project in `pyproject.toml`, relative to that file:
+
+```toml
+[tool.pytest.ini_options]
+hollowtrace_config = "hollowtrace.toml"
+```
+
+A marker replaces it for one test, a class or a module. It takes a file, a `ContextPolicy` or the
+settings of one:
+
+```python
+@pytest.mark.context_policy("search.toml")
+def test_search(context_recorder): ...
+
+
+@pytest.mark.context_policy(history="all")
+def test_nothing_is_ever_trimmed(context_recorder): ...
+```
+
+To look at the report yourself, for example in a test that expects a loss, create your own recorder:
 
 ```python
 recorder = ContextRecorder()
 run_my_agent(recorder)
-recorder.check(load_policy(Path("hollowtrace.toml"))).require_clean()
+report = recorder.check(load_policy(Path("hollowtrace.toml")))
 ```
 
-`load_policy` comes from `hollowtrace.contextloss`.
+`load_policy` comes from `hollowtrace.contextloss`, and `report.require_clean()` raises if the report
+is not clean.
 
 To check a conversation later, save it with
 `recorder.save("run.trace.jsonl", include_raw_values=True)` and run

@@ -347,7 +347,8 @@ input was invalid or the run could not finish. A regression fails the job:
 ```
 
 [`examples/ci/hollowtrace.yml`](examples/ci/hollowtrace.yml) is a complete GitHub Actions workflow.
-`--json` prints a [versioned report](docs/reports.md). In pytest, call the same checks directly:
+`--json` prints a [versioned report](docs/reports.md). In pytest, ask for the
+`context_recorder` fixture. The test then fails by itself if a result did not arrive intact:
 
 ```python
 # test_agent.py
@@ -357,10 +358,8 @@ from check_orders import run
 from hollowtrace import ContextRecorder, check_memory
 
 
-def test_every_order_reaches_the_model() -> None:
-    recorder = ContextRecorder()
-    run(recorder)
-    recorder.check().require_clean()
+def test_every_order_reaches_the_model(context_recorder: ContextRecorder) -> None:
+    run(context_recorder)
 
 
 def test_deleted_memories_stay_deleted() -> None:
