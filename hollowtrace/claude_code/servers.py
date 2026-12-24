@@ -108,7 +108,10 @@ def _read_server(name: str, entry: Any, file: str) -> Server:
 
 
 def _expand(text: str) -> str:
-    """Fill in ``${NAME}`` and ``${NAME:-default}``, as Claude Code does."""
+    """Fill in ``${NAME}`` and ``${NAME:-default}``.
+
+    Claude Code passes a name that is not set on as it is. Here that is an error.
+    """
 
     def value(match: re.Match[str]) -> str:
         found = os.environ.get(match[1], match[2])

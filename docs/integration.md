@@ -258,6 +258,8 @@ once, and compares each result that the server returned with what the next model
 - If a result has structured data and a text, Claude Code gives the model only the structured data. If the text
   says something else, the command mentions it.
 - The arguments of the calls are not compared. [ActionLoss](#check-the-arguments) needs the wrapper.
+- Claude Code asks before it uses a server from `.mcp.json` for the first time. This command does not, because you
+  name the server. Look at the file first if you did not write it.
 - Servers behind a URL and servers from plugins are not supported. `.mcp.json` is only read in the current
   folder.
 

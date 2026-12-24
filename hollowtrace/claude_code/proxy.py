@@ -43,7 +43,7 @@ def kill(process: subprocess.Popen[Any], *, group: bool = False) -> None:
     """Stop a process and what it started. ``group`` says that it leads a process group."""
     if sys.platform == "win32":
         # A command such as npx is a script here. Killing only that would leave the server running.
-        taskkill = Path(os.environ["SYSTEMROOT"], "System32", "taskkill.exe")
+        taskkill = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
         command = [str(taskkill), "/T", "/F", "/PID", str(process.pid)]
         subprocess.run(command, capture_output=True, check=False)
     elif group:

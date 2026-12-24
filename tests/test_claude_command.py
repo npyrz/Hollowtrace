@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -331,9 +332,28 @@ def test_a_claude_that_cannot_be_read_is_incomplete(
 
 
 def test_a_timeout_leaves_nothing_behind(project: Project) -> None:
-    done = project.ask("hang", "--timeout", "8")
+    done = project.ask("hang", "--timeout", "15")
     assert (done.code, done.problems) == (2, ["invalid-target"])
     assert len(project.starts()) == 2
+    assert_all_ended(project)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a test cannot press Ctrl-C for one process here")
+def test_ctrl_c_leaves_nothing_behind(project: Project) -> None:
+    command = [sys.executable, "-m", "hollowtrace", "claude", "hang", "--"]
+    process = subprocess.Popen(
+        [*command, sys.executable, str(project.server)],
+        cwd=project.folder,
+        env=project.environment,
+    )
+    started = project.folder / "started.jsonl"
+    deadline = time.monotonic() + 30
+    while not started.exists() or len(project.starts()) < 2:
+        assert time.monotonic() < deadline, "Claude Code did not start the server"
+        time.sleep(0.1)
+    process.send_signal(signal.SIGINT)
+    assert process.wait(30) == 130
+    assert not list(project.temporary.iterdir())
     assert_all_ended(project)
 
 
@@ -410,3 +430,4 @@ def test_without_claude_code(project: Project) -> None:
     command = [sys.executable, str(project.server)]
     done = project.run("json", "--json", "--", *command, PATH=empty)
     assert "not installed" in done.report["errors"][0]["message"]
+    assert not (project.folder / "started.jsonl").exists()

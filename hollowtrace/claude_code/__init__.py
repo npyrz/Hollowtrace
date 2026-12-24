@@ -33,6 +33,7 @@ __all__ = [
     "allowed_tools",
     "ask",
     "check_answer",
+    "find_claude",
     "find_server",
     "list_tools",
 ]
@@ -92,6 +93,15 @@ def check_answer(answer: Answer, policy: ContextPolicy, target: str) -> Report:
     return replace(report, findings=tuple(findings), errors=tuple(errors))
 
 
+def find_claude() -> str:
+    if claude := shutil.which("claude"):
+        return claude
+    raise SetupError(
+        "Claude Code is not installed, or not on the PATH",
+        "Install it, run claude once and sign in.",
+    )
+
+
 def ask(
     question: str,
     server: Server,
@@ -104,12 +114,7 @@ def ask(
     """Run Claude Code once and read what it did. The files that it wrote are deleted after that."""
     if not _MODEL.fullmatch(model):
         raise SetupError("This is not the name of a model", "Use for example --model sonnet.")
-    claude = shutil.which("claude")
-    if claude is None:
-        raise SetupError(
-            "Claude Code is not installed, or not on the PATH",
-            "Install it, run claude once and sign in.",
-        )
+    claude = find_claude()
     folder = Path(tempfile.mkdtemp(prefix="hollowtrace-"))
     try:
         command = _command(claude, folder, server, tools, model)

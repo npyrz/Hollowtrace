@@ -131,7 +131,7 @@ Any of these makes the run `incomplete`.
 
 | Code | Meaning |
 | --- | --- |
-| `invalid-input`, `invalid-policy`, `invalid-target`, `invalid-trace` | The command, the policy, the function or the trace file cannot be used |
+| `invalid-input`, `invalid-policy`, `invalid-target`, `invalid-trace` | The command, the policy, the function or the trace file cannot be used. For `hollowtrace claude`, `invalid-target` also means that Claude Code or the MCP server did not start, failed or took too long |
 | `target-error` | Your function raised an error. `--debug` prints the traceback |
 | `nothing-compared` | No tool result was compared with a request |
 | `not-delivered` | No request was captured after a tool result |

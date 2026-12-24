@@ -319,6 +319,7 @@ def _run_claude(options: argparse.Namespace) -> int:
             server = claude_code.Server("server", command[0], tuple(command[1:]))
         else:
             server = claude_code.find_server(options.mcp)
+        claude_code.find_claude()  # before anything is started
         _say(f"Starting {server.name} with {Path(server.command).name}, from {server.source}")
         tools = claude_code.allowed_tools(claude_code.list_tools(server), options.tool)
         _say(f"Asking Claude Code ({options.model}), which may use {', '.join(tools)}")
