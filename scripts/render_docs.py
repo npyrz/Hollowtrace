@@ -9,11 +9,13 @@ Sources: validation/results/results.json, the demo and the examples, which this 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import textwrap
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,7 @@ from release import ROOT, outside, snippets
 IMAGES = "docs/images"
 RESULTS = ROOT / "validation" / "results" / "results.json"
 CLAUDE = ROOT / "examples" / "claude_code"
+GIF = ROOT / IMAGES / "claude-run.gif"
 
 
 # Running the tool ------------------------------------------------------------------------------
@@ -69,6 +72,27 @@ def claude_output() -> str:
         f"```text\n$ {command}\n{output}\n```\n\n"
         f"Recorded on {run['date']} with Claude Code {run['claude_code']}."
     )
+
+
+def story() -> list[str]:
+    """The same run for render_gif.py: setup, question, answer, command, output and ending."""
+    run = json.loads((CLAUDE / "recorded.json").read_text(encoding="utf-8"))
+    command = "hollowtrace contextloss recorded.jsonl"
+    output = hollowtrace(*command.split()[1:], cwd=CLAUDE, expect=1, color=True).strip()
+    answer = textwrap.fill(f"{run['model']}: {run['answer']}", 86).split(": ", 1)
+    return [
+        "\x1b[2mA shop tool returns 60 orders. A row limit lets only 20 through to Claude.\x1b[0m",
+        textwrap.fill(run["question"], 84),
+        f"\x1b[1m{answer[0]}:\x1b[0m {answer[1]}",
+        command,
+        output,
+        "\x1b[32mThe right answer: 60 orders, 8 of them refunded.\x1b[0m",
+    ]
+
+
+def fingerprint(parts: Sequence[str]) -> bytes:
+    """Stored in the GIF as a comment, so that a check without Pillow can tell if it is old."""
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest().encode()
 
 
 # Reading the results ---------------------------------------------------------------------------
@@ -494,9 +518,12 @@ def main() -> int:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(wanted[path], encoding="utf-8", newline="\n")
             print(f"wrote {name}")
-    if not stale:
-        print(f"   {len(wanted)} files are up to date")
-    return int(check and bool(stale))
+    old_gif = not GIF.exists() or fingerprint(story()) not in GIF.read_bytes()
+    if old_gif:
+        print(f"out of date: {IMAGES}/{GIF.name}. Run python scripts/render_gif.py")
+    if not stale and not old_gif:
+        print(f"   {len(wanted) + 1} files are up to date")
+    return int(check and (bool(stale) or old_gif))
 
 
 if __name__ == "__main__":

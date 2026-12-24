@@ -4,6 +4,10 @@
 
 **Your tool returned 100 orders. The model saw 40. Nothing raised an error.**
 
+<img src="docs/images/claude-run.gif" alt="A terminal recording. A shop tool returns 60 orders, but a row limit lets only 20 through. Claude answers that there are 20 orders. Hollowtrace then reports that 40 of 60 records never reached the model request.">
+
+This is a [recorded run](#with-a-real-model) with the real Claude Code.
+
 Hollowtrace is a Python test tool for people who maintain AI agents. It finds two failures that
 stay silent:
 

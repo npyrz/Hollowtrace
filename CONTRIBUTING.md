@@ -86,6 +86,7 @@ A version on PyPI can never be replaced, only followed by a new one.
 - GhostMemory only deletes what the current run created.
 - Numbers, tables, images and outputs in the README are generated. Run
   `python scripts/render_docs.py` after a change that affects them. Do not edit them by hand.
+  The GIF has a script of its own, `python scripts/render_gif.py`, because it needs Pillow.
 
 Never add real customer data, credentials or private traces to an issue, a test or a fixture. Use
 synthetic data.
