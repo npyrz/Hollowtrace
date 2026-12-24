@@ -137,7 +137,7 @@ Any of these makes the run `incomplete`.
 
 | Code | Meaning |
 | --- | --- |
-| `invalid-input`, `invalid-policy`, `invalid-target`, `invalid-trace` | The command, the policy, the function or the trace file cannot be used. For `hollowtrace claude`, `invalid-target` also means that Claude Code or the MCP server did not start, failed or took too long |
+| `invalid-input`, `invalid-policy`, `invalid-target`, `invalid-trace` | The command, the policy, the function or the trace file cannot be used. For commands that start a coding agent, `invalid-target` also means that the agent or the MCP server did not start, failed or took too long, or that the agent did not write down what the check needs |
 | `target-error` | Your function raised an error. `--debug` prints the traceback |
 | `nothing-compared` | No tool result was compared with a request |
 | `not-delivered` | No request was captured after a tool result |
@@ -171,6 +171,9 @@ Any of these makes the run `incomplete`.
 | Code | Meaning |
 | --- | --- |
 | `reordered` | Records arrived in a different order |
+| `script-chose` | Only for `hollowtrace codex`. A script that the model wrote received the whole result and gave the model something else |
+| `request-not-visible` | Only for `hollowtrace antigravity`. The report calls something a request that Antigravity received one step before |
+| `direct-tool-calls` | Only for `hollowtrace opencode`. The model called the tools directly and not in a script |
 | `duplicate-keys` | Several records share a key and were paired by value |
 | `paired-by-position` | Records have no usable key, so changed ones were paired by position |
 | `wrapped-json` | The JSON is embedded in other text |

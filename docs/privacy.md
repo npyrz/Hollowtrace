@@ -1,8 +1,8 @@
 # What a report reveals
 
-Hollowtrace runs on your machine and sends nothing anywhere. One command starts a program that does:
-[`hollowtrace claude`](#hollowtrace-claude). Hollowtrace has no telemetry, no update check and
-no account. No module in the package imports networking code, and a test makes sure of that.
+Hollowtrace runs on your machine and sends nothing anywhere. Four commands start a program that does:
+[`claude`, `codex`, `antigravity` and `opencode`](#commands-that-start-a-coding-agent). Hollowtrace has no telemetry,
+no update check and no account. No module in the package imports networking code, and a test makes sure of that.
 
 It does see sensitive data, because it reads complete tool results and prompts. This page says where
 that data can show up.
@@ -42,16 +42,26 @@ If a field name is sensitive in itself, do not publish the report.
 Output that your own code prints goes to stderr unchanged, so that `--json` stays valid. Hollowtrace
 does not filter it.
 
-## `hollowtrace claude`
+## Commands that start a coding agent
 
-This command starts your Claude Code, which sends your question and the results of your tools to the model
-provider that it is set up for, as it always does. Hollowtrace itself opens no connection.
+`hollowtrace claude`, `codex`, `antigravity` and `opencode` start the agent that you have installed. It sends your
+question and the results of your tools to the model provider that it is set up for, as it always does. Hollowtrace
+itself opens no connection.
 
-- The model requests, the tool results and the settings of the MCP server, with its environment variables, are
+- The model requests, the arguments and results of the tools and the settings of the MCP server, with its environment variables, are
   in a temporary folder during the run. It is deleted at the end, also after a timeout or Ctrl-C. If that
   fails, the command prints where the folder is.
-- The answer of Claude goes to stderr. It can quote your data, so do not run this in a public CI log.
-- Claude Code saves no session. An empty folder with the name of your project can stay in its own directory.
+- The answer of the model goes to stderr. It can quote your data, so do not run this in a public CI log.
+- What the agent itself keeps:
+
+| Agent | After the run |
+| --- | --- |
+| Claude Code | No session. An empty folder with the name of your project can stay in its own directory |
+| Codex | No session |
+| Antigravity | It always saves the conversation. The command deletes it, with its transcript and large results. The names and descriptions of your tools stay in `~/.gemini/antigravity-cli/mcp` |
+| OpenCode | It always saves the session. The command deletes it. **A result that was cut stays** as a complete file in the `tool-output` folder of its data, usually `~/.local/share/opencode`. Delete it there if it should not stay |
+
+If the agent is killed from outside, its conversation can stay as well.
 
 ## Telemetry in other libraries
 
