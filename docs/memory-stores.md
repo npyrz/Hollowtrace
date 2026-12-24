@@ -8,7 +8,7 @@ around your store as much as the store itself, so let it call the same functions
 - [The scenarios](#the-scenarios)
 - [Where to put things](#where-to-put-things)
 - [Stores that keep data elsewhere](#stores-that-keep-data-elsewhere)
-- [Vector stores and Mem0](#vector-stores-and-mem0)
+- [Chroma, Mem0, pgvector and other vector stores](#chroma-mem0-pgvector-and-other-vector-stores)
 - [Keep it safe](#keep-it-safe)
 - [When a run is inconclusive](#when-a-run-is-inconclusive)
 - [Contribute an adapter](#contribute-an-adapter)
@@ -127,16 +127,20 @@ If your store cannot live in `workspace.data`, for example because it runs in a 
 `backup` and `restore`. Hollowtrace passes an empty directory for the backup and later the same
 directory for the restore.
 
-## Vector stores and Mem0
+## Chroma, Mem0, pgvector and other vector stores
 
 Search in a vector store always returns the nearest entries, so make sure that the limit is large
 enough to include the planted memories. Use a local, deterministic embedding function in tests. It
 needs no network and gives the same result every time. For example, count the words of a text into a
 fixed number of buckets.
 
-[`validation/cases/mem0_store.py`](../validation/cases/mem0_store.py) and
-[`mem0_qdrant.py`](../validation/cases/mem0_qdrant.py) connect real Mem0 with local Qdrant. They turn
-off its telemetry, use such an embedding and restore the backup into a new directory.
+Three examples connect real libraries this way. Copy the one that is closest to yours:
+
+- [`chroma_memory`](../examples/chroma_memory): Chroma on disk. Hollowtrace backs up its folder.
+- [`mem0_memory`](../examples/mem0_memory): Mem0 with local Qdrant and without telemetry. Mem0 picks the
+  IDs, and every user has their own view.
+- [`pgvector_memory`](../examples/pgvector_memory): Postgres, so it makes its own backups. A restore
+  applies the deletions in the same transaction.
 
 ## Keep it safe
 
@@ -181,5 +185,6 @@ list entry:
 5. Run `python scripts/check.py`. It makes your change in a temporary copy, and passes only if the
    check fails with exactly that finding and passes again afterwards.
 
-If the store needs a package, add it to the `dev` extra in `pyproject.toml`. It must work offline and
-without an account.
+If the store needs a package, add it to the `stores` extra in `pyproject.toml` and the entry to
+`STORE_EXAMPLES`. `python scripts/check.py --stores` runs those. It must work offline and without an
+account. A server is fine if CI can start it.
