@@ -7,6 +7,7 @@ follows it. This page shows where to take them.
 - [Record the request](#record-the-request): [OpenAI](#openai), [Anthropic](#anthropic),
   [Gemini](#gemini), [Amazon Bedrock](#amazon-bedrock), [Ollama](#ollama), [other providers](#other-providers)
 - [Claude Code](#claude-code)
+- [Codex and Antigravity](#codex-and-antigravity)
 - [LangChain and LangGraph](#langchain-and-langgraph)
 - [Several conversations at once](#several-conversations-at-once)
 - [Find the stage that lost data](#find-the-stage-that-lost-data)
@@ -220,6 +221,32 @@ Good to know:
 - A model may answer differently each time. The check compares data, not answers, but if the model does not
   call your tool, there is nothing to compare. In CI, prefer a scripted model such as the one in
   [`examples/openai_agent`](../examples/openai_agent).
+
+## Codex and Antigravity
+
+Both can print what they received from your MCP server. So you can check that step with the login they already
+have, without an API key:
+
+| Agent | Events | Where the output of the tool is |
+| --- | --- | --- |
+| Codex | `codex exec --json` | `result.content` of a completed `mcp_tool_call` |
+| Antigravity | `agy --output-format stream-json --print` | `tool_info.output` of a `call_mcp_tool` step |
+
+[`examples/coding_agents`](../examples/coding_agents) runs either one, saves the raw results in the MCP server
+and gives both sides to a recorder. To use it for your own server, copy `check_agents.py` and change the
+question, the server and the tool names.
+
+This check is narrower than the one for Claude Code, because it does not see the model requests:
+
+- **A loss is real.** If a row is missing in what the agent received, the model cannot have it. The report says
+  "request" for what the agent received.
+- **Clean means that the agent received everything.** It does not say what the model read. In Codex, the model
+  writes code that calls your tool and decides what to print. It may count 60 orders without reading
+  one of them. That is a choice of the model, not a loss.
+- Antigravity saves a very large result to a file, and the event then has no output. The example ends as
+  incomplete there.
+- Codex runs without your `config.toml` and saves no session. Antigravity uses your settings and keeps the
+  conversation in its history. The only extra permission is for this one tool and this one run.
 
 ## LangChain and LangGraph
 
