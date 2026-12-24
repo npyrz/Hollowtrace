@@ -1,13 +1,14 @@
 # Connect ContextLoss to your agent
 
 ContextLoss needs two snapshots of every tool call: the raw result, and the model request that
-follows it. This page shows where to take them.
+follows it. This page shows where to take them. If you are new here, start with
+[Connect your own agent](your-agent.md), which has the steps for a complete check.
 
 - [Record the raw result](#record-the-raw-result): [with a wrapper](#with-a-wrapper), [by hand](#by-hand)
 - [Record the request](#record-the-request): [OpenAI](#openai), [Anthropic](#anthropic),
   [Gemini](#gemini), [Amazon Bedrock](#amazon-bedrock), [Ollama](#ollama), [other providers](#other-providers)
 - [Claude Code](#claude-code): [with one command](#with-one-command), [with your own script](#with-your-own-script)
-- [Codex and Antigravity](#codex-and-antigravity)
+- [Codex, Antigravity and OpenCode](#codex-antigravity-and-opencode): [how far each one can see](#how-far-each-one-can-see)
 - [LangChain and LangGraph](#langchain-and-langgraph)
 - [Several conversations at once](#several-conversations-at-once)
 - [Find the stage that lost data](#find-the-stage-that-lost-data)
@@ -299,31 +300,75 @@ Good to know:
   call your tool, there is nothing to compare. In CI, prefer a scripted model such as the one in
   [`examples/openai_agent`](../examples/openai_agent).
 
-## Codex and Antigravity
+## Codex, Antigravity and OpenCode
 
-Both can print what they received from your MCP server. So you can check that step with the login they already
-have, without an API key:
+There is a command for each of them. They work like [`hollowtrace claude`](#with-one-command):
+
+```bash
+hollowtrace codex "How many orders are open?" --mcp shop
+hollowtrace antigravity "How many orders are open?" --mcp shop
+hollowtrace opencode "How many orders are open?" --tool list_orders -- python server.py
+```
+
+`--mcp` finds servers that a command starts, in the settings of that agent:
+
+| Agent | Where `--mcp` looks | Tested with |
+| --- | --- | --- |
+| Codex | `.codex/config.toml` in this folder, then `~/.codex/config.toml` | 0.180.0 |
+| Antigravity | `.agents/mcp_config.json` in this folder, then `~/.gemini/config/mcp_config.json` | 1.6.4 |
+| OpenCode | `opencode.json` or `opencode.jsonc` in `.opencode` or in this folder, then in `~/.config/opencode` | 2.6.7. Version 1 does not work |
+
+### How far each one can see
+
+| Agent | What is compared with the result of the server | Clean means |
+| --- | --- | --- |
+| Claude Code, OpenCode | The request to the model | The model got everything |
+| Codex | What the model's script received, and what Codex passed on of its output | The script got everything, and Codex cut nothing |
+| Antigravity | What Antigravity received from the tool | Antigravity got everything. Its model requests are not visible |
+
+**Codex** lets the model write a script that calls your tool. The model then reads only what the script prints.
+
+- If the script prints the whole result and Codex cuts it, that is a loss. In our runs that happened at about
+  10,000 tokens, or 12,000 if the model asked for more.
+- If the script prints less, such as a count, or asks for a lower limit, that is a choice of the model. The run is
+  clean, with the note `script-chose`.
+- If Codex cuts something else that the script printed, nobody can say what was in it. The run is incomplete.
+- The command reads a recording that Codex writes when `CODEX_ROLLOUT_TRACE_ROOT` is set. OpenAI does not
+  document it, so a new version can change it. If the format changes, the run is incomplete. If only the words that
+  mark a cut change, a cut can look like a choice of the script. So look twice at `script-chose` after an update.
+
+**Antigravity** saves a large result to a file and gives the model only the path. That is reported as a loss.
+Outside of this check, the model may open the file, in parts.
+
+**OpenCode** cuts the middle out of a large result, by default at about 50 KB. It also has scripts like those of Codex,
+and uses them by default. The command turns them off for this one server, because only then the request shows the
+result. A note in the report says so. We tested this with the real OpenCode and a stand-in for the model.
+
+### What they may do
+
+- **Your tools really run**, but only the ones that you name with `--tool`, or that the server marks as read-only.
+  The proxy in front of the server refuses all others.
+- **Other tools are switched off** as far as the agent allows it: shell, files, web, connected apps. In Codex, some
+  harmless ones stay, and its sandbox is read-only. OpenCode and Antigravity still load your own settings, so your
+  other MCP servers may start, but the model cannot use their tools.
+- **They run in an empty folder**, not in your project. The MCP server runs in your project.
+- **The conversation is deleted** at the end. [Privacy](privacy.md#commands-that-start-a-coding-agent) says what can stay.
+- Without `--model`, the agent chooses the model. Codex runs without your `config.toml`, so its own default counts, and
+  providers that you added there do not work.
+- If a result has structured data and a text, Antigravity and OpenCode give the model only the text. If they say
+  different things, the command mentions it. In Codex, the script receives both.
+
+### With a script of your own
+
+[`examples/coding_agents`](../examples/coding_agents) does the first half for Codex and Antigravity in one Python file.
+It saves the raw result inside the MCP server, so it also finds rows that get lost there. Copy
+`check_agents.py` and change the question, the server and the tool names. It compares what the agent
+printed as the result of the tool, so clean only means that the agent received everything:
 
 | Agent | Events | Where the output of the tool is |
 | --- | --- | --- |
 | Codex | `codex exec --json` | `result.content` of a completed `mcp_tool_call` |
-| Antigravity | `agy --output-format stream-json --print` | `tool_info.output` of a `call_mcp_tool` step |
-
-[`examples/coding_agents`](../examples/coding_agents) runs either one, saves the raw results in the MCP server
-and gives both sides to a recorder. To use it for your own server, copy `check_agents.py` and change the
-question, the server and the tool names.
-
-This check is narrower than the one for Claude Code, because it does not see the model requests:
-
-- **A loss is real.** If a row is missing in what the agent received, the model cannot have it. The report says
-  "request" for what the agent received.
-- **Clean means that the agent received everything.** It does not say what the model read. In Codex, the model
-  writes code that calls your tool and decides what to print. It may count 60 orders without reading
-  one of them. That is a choice of the model, not a loss.
-- Antigravity saves a very large result to a file, and the event then has no output. The example ends as
-  incomplete there.
-- Codex runs without your `config.toml` and saves no session. Antigravity uses your settings and keeps the
-  conversation in its history. The only extra permission is for this one tool and this one run.
+| Antigravity | `agy --output-format stream-json --print` | `tool_info.output` of a `call_mcp_tool` step. A very large result has none, and the run is incomplete |
 
 ## LangChain and LangGraph
 

@@ -17,6 +17,9 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from hollowtrace import __version__, github
+from hollowtrace.agents import AGENTS
+from hollowtrace.agents.common import Agent, check_answer, find_program
+from hollowtrace.agents.servers import Server, SetupError, allowed_tools, list_tools
 from hollowtrace.contextloss import (
     Allow,
     ContextPolicy,
@@ -66,7 +69,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
 def _split_command(arguments: Sequence[str]) -> tuple[list[str], list[str]]:
     """Take off the command of an MCP server, which may have options that look like ours."""
     given = [*arguments]
-    if given[:1] != ["claude"] or "--" not in given:
+    if not given or given[0] not in AGENTS or "--" not in given:
         return given, []
     end = given.index("--")
     return given[:end], given[end + 1 :]
@@ -83,7 +86,8 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", title="commands")
     _add_demo(commands)
     _add_contextloss(commands)
-    _add_claude(commands)
+    for name, agent in AGENTS.items():
+        _add_agent(commands, name, agent)
     _add_ghostmemory(commands)
     return parser
 
@@ -142,16 +146,32 @@ def _add_contextloss(commands: Any) -> None:
     check.set_defaults(run=_run_contextloss)
 
 
-def _add_claude(commands: Any) -> None:
+# What each command compares, for its help. The guide has the details.
+_COMPARES = {
+    "claude": """what the
+server returned with what the model received. This uses your Claude account.""",
+    "codex": """what the
+server returned with what the script of the model received and what it printed.
+This uses your ChatGPT or OpenAI account.""",
+    "antigravity": """what the
+server returned with what Antigravity received. Its model requests are not visible.
+This uses your Google account.""",
+    "opencode": """what the
+server returned with what the model received. This uses the model and the account
+that OpenCode is set up for.""",
+}
+
+
+def _add_agent(commands: Any, name: str, agent: Agent) -> None:
     check = commands.add_parser(
-        "claude",
-        help="ask Claude Code a question, and check what it received from your MCP server",
+        name,
+        help=f"ask {agent.title} a question, and check what it received from your MCP server",
         usage="%(prog)s QUESTION (--mcp NAME | -- COMMAND ...) [options]",
-        description="Run your own Claude Code once with one MCP server, and compare what the\n"
-        "server returned with what the model received. This uses your Claude account.",
+        description=f"Run your own {agent.title} once with one MCP server, and compare "
+        + _COMPARES[name],
         epilog=f"""examples:
-  hollowtrace claude "How many orders are open?" --mcp shop
-  hollowtrace claude "How many orders are open?" --tool list_orders -- python server.py
+  hollowtrace {name} "How many orders are open?" --mcp shop
+  hollowtrace {name} "How many orders are open?" --tool list_orders -- python server.py
 
 Rows that get lost inside the server are not seen. Wrap the function for that:
 https://github.com/npyrz/hollowtrace/blob/master/docs/integration.md
@@ -159,31 +179,28 @@ https://github.com/npyrz/hollowtrace/blob/master/docs/integration.md
 {_EXIT_CODES}""",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    check.add_argument("question", metavar="QUESTION", help="what to ask Claude")
-    check.add_argument(
-        "--mcp",
-        metavar="NAME",
-        help="a server from .mcp.json in this folder, or one that you added with claude mcp add",
-    )
+    check.add_argument("question", metavar="QUESTION", help=f"what to ask {agent.name}")
+    check.add_argument("--mcp", metavar="NAME", help=f"a server from {agent.where}")
     check.add_argument(
         "--tool",
         action="append",
         default=[],
         metavar="NAME",
-        help="let Claude use this tool; repeat for more. Without it, Claude may use the tools "
-        "that the server marks as read-only",
+        help=f"let {agent.name} use this tool; repeat for more. Without it, {agent.name} may use "
+        "the tools that the server marks as read-only",
     )
-    check.add_argument("--model", default="haiku", metavar="NAME", help="default: haiku")
+    default = agent.model or f"the one that {agent.title} chooses"
+    check.add_argument("--model", default=agent.model, metavar="NAME", help=f"default: {default}")
     check.add_argument(
         "--timeout",
         type=float,
         default=300,
         metavar="SECONDS",
-        help="stop Claude Code after this time, by default 300",
+        help=f"stop {agent.title} after this time, by default 300",
     )
     _add_policy(check)
     _add_output(check)
-    check.set_defaults(run=_run_claude)
+    check.set_defaults(run=_run_agent)
 
 
 def _add_policy(check: argparse.ArgumentParser) -> None:
@@ -311,30 +328,31 @@ def _run_contextloss(options: argparse.Namespace) -> int:
     return _finish(options, report)
 
 
-def _run_claude(options: argparse.Namespace) -> int:
-    from hollowtrace import claude_code
-
-    target = f"claude with {options.mcp or 'an MCP server'}"
+def _run_agent(options: argparse.Namespace) -> int:
+    name = options.command
+    agent = AGENTS[name]
+    target = f"{name} with {options.mcp or 'an MCP server'}"
     try:
         policy = _policy(options)
         if policy.facts:
             raise PolicyError("facts need a long conversation, and this command asks one question")
     except PolicyError as error:
-        return _refuse(options, "contextloss", target, "invalid-policy", str(error), "claude")
+        return _refuse(options, "contextloss", target, "invalid-policy", str(error), name)
     command = options.server_command
     if bool(command) == (options.mcp is not None):
         message = "Give either --mcp NAME, or -- and the command that starts the MCP server"
-        return _refuse(options, "contextloss", target, "invalid-input", message, "claude")
+        return _refuse(options, "contextloss", target, "invalid-input", message, name)
     try:
         if command:
-            server = claude_code.Server("server", command[0], tuple(command[1:]))
+            server = Server("server", command[0], tuple(command[1:]))
         else:
-            server = claude_code.find_server(options.mcp)
-        claude_code.find_claude()  # before anything is started
+            server = agent.find_server(options.mcp)
+        find_program(agent)  # before anything is started
         _say(f"Starting {server.name} with {Path(server.command).name}, from {server.source}")
-        tools = claude_code.allowed_tools(claude_code.list_tools(server), options.tool)
-        _say(f"Asking Claude Code ({options.model}), which may use {', '.join(tools)}")
-        answer = claude_code.ask(
+        tools = allowed_tools(list_tools(server), options.tool, agent.name)
+        model = f" ({options.model})" if options.model else ""
+        _say(f"Asking {agent.title}{model}, which may use {', '.join(tools)}")
+        answer = agent.ask(
             options.question,
             server,
             tools,
@@ -342,19 +360,21 @@ def _run_claude(options: argparse.Namespace) -> int:
             timeout=options.timeout,
             show_errors=options.debug,
         )
-    except claude_code.SetupError as error:
+    except SetupError as error:
         problem = Problem("invalid-target", str(error), error.fix)
         return _finish(options, Report("contextloss", target, errors=(problem,)))
-    _say(f"Claude answered: {answer.text}")
+    who = agent.name[0].upper() + agent.name[1:]
+    _say(f"{who} answered: {answer.text}")
     for tool in answer.denied:
-        _say(f"Claude also wanted to use {tool}. Allow it with --tool {tool}")
-    for tool in answer.two_versions:
-        _say(
-            f"{tool} returned structured data and a text that says something else. Claude Code "
-            "gives the model only the structured data, so only that was compared"
-        )
+        _say(f"{who} also wanted to use {tool}. Allow it with --tool {tool}")
+    if agent.half:
+        for tool in answer.two_versions:
+            _say(
+                f"{tool} returned structured data and a text that says something else. "
+                f"{agent.title} gives the model only the {agent.half}, so only that was compared"
+            )
     sys.stderr.flush()
-    return _finish(options, claude_code.check_answer(answer, policy, target))
+    return _finish(options, check_answer(answer, policy, target, agent))
 
 
 def _say(text: str) -> None:
