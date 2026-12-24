@@ -13,6 +13,7 @@ follows it. This page shows where to take them.
 - [Match records by key](#match-records-by-key)
 - [Long conversations](#long-conversations)
 - [Run the check](#run-the-check)
+- [Show results on GitHub](#show-results-on-github)
 - [When a run is incomplete](#when-a-run-is-incomplete)
 
 ## Record the raw result
@@ -370,6 +371,25 @@ To check a conversation later, save it with
 `hollowtrace contextloss run.trace.jsonl`. The file contains complete prompts and tool results. Keep
 it as safe as the data in it. If you have a result and a request as two JSON files, use
 `hollowtrace contextloss --result result.json --request request.json`.
+
+## Show results on GitHub
+
+In GitHub Actions, add `--github-summary` to either command. The findings then appear on the page of the
+run, and as an annotation next to the pull request's checks:
+
+```yaml
+- run: hollowtrace contextloss my_check.py:run --github-summary
+- run: hollowtrace ghostmemory check_memory.py:open_store --github-summary
+```
+
+For tests with `context_recorder`, use `pytest --hollowtrace-github-summary`. It adds every failed check to
+the page, but no annotation. If you call `recorder.check()` or `check_memory()` in a script of your own,
+pass the report to `hollowtrace.github.write_summary`.
+
+In a public repository, everyone can read that page. It names tools, fields, stages, tests and files, says how
+many records are affected, and holds no values. Compared with the log, it also leaves out trace IDs, call
+IDs, test parameters and anything quoted from a policy, and `--show-keys` does not change it. Outside of
+GitHub Actions the option has no effect.
 
 ## When a run is incomplete
 

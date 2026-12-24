@@ -57,6 +57,7 @@ detector. [`validation/README.md`](validation/README.md) explains the setup, whi
 | `hollowtrace/pytest_plugin.py`, `langchain.py` | Optional integrations. Nothing else imports them |
 | `hollowtrace/report.py` | Findings, exit codes and JSON, shared by both |
 | `hollowtrace/cli.py`, `render.py`, `terminal.py` | The command line |
+| `hollowtrace/github.py` | The summary on the page of a GitHub Actions run |
 | `hollowtrace/demo/` | The demo. It uses the public API only |
 | `examples/` | Small applications with their checks |
 | `validation/` | The seven public cases and their results |
