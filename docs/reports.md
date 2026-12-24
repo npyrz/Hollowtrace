@@ -114,6 +114,7 @@ codes can appear without that. The same input gives the same report, apart from 
 | --- | --- |
 | `memory-persisted` | The memory was still found after its deletion. It never disappeared |
 | `memory-revived` | The memory was verifiably gone, and a later event brought it back |
+| `other-user-memory-lost` | One user's deletion also removed a memory of another user |
 
 ## Errors
 
@@ -141,6 +142,7 @@ Any of these makes the run `incomplete`.
 | `restore-not-observed` | A memory written after the backup survived the restore |
 | `update-not-observed` | An unrelated update from the same queue never arrived |
 | `write-not-observed` | A new memory was not found |
+| `users-not-separate` | One user found the memory of another, so their deletions cannot be told apart |
 | `capability-missing` | The scenario needs a method that the store does not have |
 | `adapter-error` | The store raised an error |
 | `workspace-error` | The run's own directory could not be created, restored or removed |

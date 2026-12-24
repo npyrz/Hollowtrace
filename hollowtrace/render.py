@@ -79,10 +79,12 @@ def timeline(scenario: Mapping[str, Any], terminal: Terminal) -> list[str]:
         else:
             state = f"{terminal.sign('found')} found"
             if step["step"] == steps[-1]["step"] and scenario["outcome"] == "violation":
-                verdict = "came back" if verified else "never left"
+                verdict = "came back" if verified and not scenario["persisted"] else "never left"
                 state = terminal.red(f"{state}   {terminal.sign('from')} {verdict}")
         if step.get("retained") == "absent" and scenario["scenario"] != "reset":
-            state += terminal.yellow("  (control lost)")
+            shared = scenario["scenario"] == "shared-deletion"
+            lost = "the other user's memory is gone" if shared else "control lost"
+            state += terminal.yellow(f"  ({lost})")
         lines.append(
             f"    {terminal.dim(str(step['step']) + '.')} {step['event']:<{width}}  {state}"
         )
@@ -175,8 +177,10 @@ def _scenarios(report: Report, terminal: Terminal) -> list[str]:
             )
         lines += timeline(scenario, terminal)
         if found:
-            place = f"{', '.join(found.where['found_in'])} via {found.where['retrieval_path']}"
-            lines += [terminal.labelled("found", place), terminal.labelled("fix", found.fix)]
+            if sources := found.where.get("found_in"):
+                place = f"{', '.join(sources)} via {found.where['retrieval_path']}"
+                lines.append(terminal.labelled("found", place))
+            lines.append(terminal.labelled("fix", found.fix))
         if unsure:
             lines += [
                 terminal.labelled("why", f"{unsure.message} ({unsure.code})"),

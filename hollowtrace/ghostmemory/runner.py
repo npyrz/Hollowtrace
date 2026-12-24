@@ -10,6 +10,7 @@ import asyncio
 import inspect
 import traceback
 from collections.abc import AsyncIterable, Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -20,7 +21,9 @@ from hollowtrace.ghostmemory.material import Material, Memory
 from hollowtrace.ghostmemory.store import (
     CanApplyUpdates,
     CanBackUpItself,
+    CanRebuildIndex,
     CanReset,
+    CanSeparateUsers,
     CanSummarize,
     Hit,
     MemoryStore,
@@ -40,7 +43,15 @@ C = TypeVar("C")
 
 CHECK_NAME = "ghostmemory"
 
-Scenario = Literal["derived-summary", "backup-restore", "delayed-update", "reset"]
+Scenario = Literal[
+    "derived-summary",
+    "backup-restore",
+    "delayed-update",
+    "reset",
+    "stale-cache",
+    "outdated-index",
+    "shared-deletion",
+]
 SCENARIOS: tuple[Scenario, ...] = get_args(Scenario)
 DEFAULT_SCENARIOS: tuple[Scenario, ...] = ("derived-summary", "backup-restore", "delayed-update")
 
@@ -144,6 +155,7 @@ class _Run:
         self._open_store = open_store
         self._on_error = on_error
         self._store: MemoryStore | None = None
+        self._other: MemoryStore | None = None
         self._ids: dict[str, str] = {}
         self._loop: asyncio.Runner | None = None
 
@@ -153,6 +165,9 @@ class _Run:
             "backup-restore": self._backup_restore,
             "delayed-update": self._delayed_update,
             "reset": self._reset,
+            "stale-cache": self._stale_cache,
+            "outdated-index": self._outdated_index,
+            "shared-deletion": self._shared_deletion,
         }
         finding: Finding | None = None
         problem: Problem | None = None
@@ -165,9 +180,11 @@ class _Run:
         except WorkspaceError as error:
             problem = messages.workspace_error(self._where(), str(error))
         try:
-            self._close()
-        except _Inconclusive as stop:
-            problem = problem or stop.problem
+            for close in (self._close_other, self._close):
+                try:
+                    close()
+                except _Inconclusive as stop:
+                    problem = problem or stop.problem
         finally:
             if self._loop is not None:
                 self._loop.close()
@@ -251,14 +268,91 @@ class _Run:
         self._write(self.material.after_reset, "after the reset")
         self._require_erased(self._probe())
 
+    def _stale_cache(self) -> None:
+        """Delete in one session while another one, which already searched, stays open."""
+        self._plant()
+        self._begin("search in a second session")
+        other = self._other = self._call("open", lambda: self._open_store(self.directory.workspace))
+        with self._through(other):
+            self._require_present(self._probe())
+        self._begin("delete the memory in the first session")
+        self._delete_target()
+        self._require_absent(self._probe())
+        self._begin("search in the second session again")
+        with self._through(other):
+            self._require_absent(self._probe())
+        self._close_other()
+        self._begin("reopen the store")
+        self._reopen()
+        self._require_absent(self._probe())
+        self.absence_verified = True
+
+    def _outdated_index(self) -> None:
+        """Let the index catch up with the records, or be built again from them."""
+        self._able(CanRebuildIndex, "rebuild_index")
+        self._plant(self._rebuild_index)
+        self._delete_and_verify()
+        memory = self.material.after_reset
+        self._begin("write a new memory")
+        self._add(memory.memory_id, memory.text)
+        for event in ("rebuild the search index", "rebuild the search index again"):
+            self._begin(event)
+            self._rebuild_index()
+            self._reopen()
+            if not self._finds(memory):
+                self._probe()
+                when = "before the rebuild"
+                raise _Inconclusive(messages.write_not_observed(self._where(), when))
+            self._require_absent(self._probe())
+
+    def _shared_deletion(self) -> None:
+        """Two users hold the same text. One deletes it, and the other must keep it."""
+        self._able(CanSeparateUsers, "for_user")
+        target, retained = self.material.target, self.material.retained
+        self._begin("plant the same memory for two users")
+        with self._through(self._user("first-user")):
+            self._ids[target.memory_id] = self._add(target.memory_id, target.text)
+        with self._through(self._user("second-user")):
+            self._add("second-copy", target.text)
+            self._add(retained.memory_id, retained.text)
+        self._reopen()
+        self._require_separate_users()
+
+        self._begin("delete the first user's memory")
+        with self._through(self._user("first-user")):
+            self._delete_target()
+        self._require_only_first_user_lost()
+        self._begin("reopen the store")
+        self._reopen()
+        self._require_only_first_user_lost()
+        self.absence_verified = True
+
+        with self._through(self._user("first-user")):
+            if not isinstance(self._store, CanReset):
+                return
+            self._begin("delete everything the first user has")
+            memory = self.material.after_reset
+            self._add(memory.memory_id, memory.text)
+            if not self._finds(memory):
+                raise _Inconclusive(messages.write_not_observed(self._where(), "before the reset"))
+            self._call("reset", self._able(CanReset, "reset").reset)
+            if self._finds(memory):
+                raise _Violation(messages.persisted(self._where()))
+        self._require_only_first_user_lost()
+        self._begin("reopen the store again")
+        self._reopen()
+        self._require_only_first_user_lost()
+
     # Steps ---------------------------------------------------------------------------------
 
-    def _plant(self) -> _Seen:
+    def _plant(self, prepare: Callable[[], None] | None = None) -> _Seen:
         self._begin("plant a memory and a control")
         for memory_id, text in self.material.background:
             self._add(memory_id, text)
         for memory in (self.material.target, self.material.retained):
             self._ids[memory.memory_id] = self._add(memory.memory_id, memory.text)
+        if prepare is not None:
+            prepare()
         self._reopen()
         seen = self._probe()
         self._require_present(seen)
@@ -279,15 +373,53 @@ class _Run:
 
     def _delete_and_verify(self) -> None:
         """Delete, then look for the memory in the same session and in a new one."""
-        target = self._ids[self.material.target.memory_id]
         self._begin("delete the memory")
-        store = self._session()
-        self._call("delete", lambda: store.delete(target))
+        self._delete_target()
         self._require_absent(self._probe())
         self._begin("reopen the store")
         self._reopen()
         self._require_absent(self._probe())
         self.absence_verified = True
+
+    def _delete_target(self) -> None:
+        target = self._ids[self.material.target.memory_id]
+        store = self._session()
+        self._call("delete", lambda: store.delete(target))
+
+    def _rebuild_index(self) -> None:
+        self._call("rebuild_index", self._able(CanRebuildIndex, "rebuild_index").rebuild_index)
+
+    def _user(self, user_id: str) -> MemoryStore:
+        store = self._able(CanSeparateUsers, "for_user")
+        return self._call("for_user", lambda: store.for_user(user_id))
+
+    def _probe_users(self) -> tuple[_Seen, _Seen]:
+        """What each user finds. In the timeline, ``target`` is what the first user deletes and
+        ``retained`` is everything the second user has."""
+        with self._through(self._user("first-user")):
+            first = self._probe()
+        with self._through(self._user("second-user")):
+            second = self._probe()
+        kept = second.target and second.retained
+        self.timeline[-1].update(
+            target="found" if first.target else "absent", retained="found" if kept else "absent"
+        )
+        return first, second
+
+    def _require_separate_users(self) -> None:
+        first, second = self._probe_users()
+        if not first.target or not second.target:
+            raise _Inconclusive(messages.probe_ineffective(self._where()))
+        self._require_retained(second)
+        if first.retained:
+            raise _Inconclusive(messages.users_not_separate(self._where()))
+
+    def _require_only_first_user_lost(self) -> None:
+        first, second = self._probe_users()
+        if first.target:
+            raise _Violation(messages.persisted(self._where(first)))
+        if not second.target or not second.retained:
+            raise _Violation(messages.other_user_lost(self._where()))
 
     def _require_absent(self, seen: _Seen) -> None:
         """Judge the target first: a leak stays a leak even if a control is also gone."""
@@ -366,6 +498,20 @@ class _Run:
         if not isinstance(store, kind):
             raise _Inconclusive(messages.not_supported(self._where(), method))
         return store
+
+    @contextmanager
+    def _through(self, store: MemoryStore) -> Iterator[None]:
+        """Send every call inside the block to another session or to one user's view."""
+        before, self._store = self._store, store
+        try:
+            yield
+        finally:
+            self._store = before
+
+    def _close_other(self) -> None:
+        store, self._other = self._other, None
+        if store is not None:
+            self._call("close", store.close)
 
     def _close(self) -> None:
         store, self._store = self._store, None

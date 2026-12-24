@@ -175,7 +175,7 @@ def _add_ghostmemory(commands: Any) -> None:
         choices=SCENARIOS,
         metavar="NAME",
         help=f"run only this scenario; repeat for more. One of {', '.join(SCENARIOS)}. "
-        "All but reset run by default",
+        f"Without it: {', '.join(DEFAULT_SCENARIOS)}",
     )
     check.add_argument(
         "--work-dir", type=Path, metavar="DIR", help="create the test files in this new directory"

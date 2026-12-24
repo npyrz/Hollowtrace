@@ -84,6 +84,23 @@ class CanReset(Protocol):
 
 
 @runtime_checkable
+class CanRebuildIndex(Protocol):
+    """Needed for the ``outdated-index`` scenario."""
+
+    def rebuild_index(self) -> None:
+        """Bring the search index up to date the way your application does."""
+
+
+@runtime_checkable
+class CanSeparateUsers(Protocol):
+    """Needed for the ``shared-deletion`` scenario."""
+
+    def for_user(self, user_id: str) -> MemoryStore:
+        """Return this store as one user sees it. ``delete``, and ``reset`` if there is one,
+        must do what your application does for that user. Its ``close`` is never called."""
+
+
+@runtime_checkable
 class CanBackUpItself(Protocol):
     """Optional, for stores that keep data somewhere other than ``Workspace.data``."""
 
