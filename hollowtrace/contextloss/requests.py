@@ -1,13 +1,15 @@
 """Find tool outputs inside a serialized model request.
 
-Three wire formats are recognized by shape: OpenAI Chat Completions, OpenAI Responses and
-Anthropic Messages. Any other provider can be recorded in the ``tool_outputs`` form::
+Five wire formats are recognized by shape: OpenAI Chat Completions, OpenAI Responses, Anthropic
+Messages, Gemini generateContent and Gemini Interactions. Any other provider
+can be recorded in the ``tool_outputs`` form::
 
     {"tool_outputs": [{"call_id": "call_1", "content": "..."}], "tool_calls": ["call_1"]}
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -20,6 +22,20 @@ class ToolOutput:
     call_id: str
     parts: tuple[str, ...] = field(repr=False)
     has_other_media: bool = False
+    # Set when the content is an object with one member, which may only be there as a wrapper.
+    wrapper: tuple[str, str] | None = field(default=None, repr=False)
+
+    def parts_for(self, raw: Any) -> tuple[str, ...]:
+        """The text to compare with ``raw``, without a wrapper that the API made necessary.
+
+        Gemini only accepts objects, so a list travels as ``{"result": [...]}``.
+        """
+        if self.wrapper is None:
+            return self.parts
+        key, inner = self.wrapper
+        if isinstance(raw, dict) and (key in raw or key not in ("result", "output")):
+            return self.parts
+        return (inner,)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,9 +68,17 @@ def read_request(body: Any) -> RequestView | None:
         if blocks:
             return _build("anthropic-messages", _anthropic(blocks), messages)
         return _build("openai-chat", _chat(messages), messages)
+    if isinstance(body.get("contents"), list | dict | str):
+        contents = body["contents"] if isinstance(body["contents"], list) else [body["contents"]]
+        turns = [c for c in contents if isinstance(c, dict)]
+        cached = bool(body.get("cachedContent"))
+        return _build("gemini", _gemini(turns), turns, history_on_server=cached)
     if isinstance(body.get("input"), list | str):
         items = body["input"] if isinstance(body["input"], list) else []
-        on_server = bool(body.get("previous_response_id") or body.get("conversation"))
+        on_server = any(
+            body.get(key)
+            for key in ("previous_response_id", "conversation", "previous_interaction_id")
+        )
         entries = _responses([i for i in items if isinstance(i, dict)])
         return _build("openai-responses", entries, items, history_on_server=on_server)
     return None
@@ -76,12 +100,31 @@ def _build(
         elif kind == "call":
             calls.add(call_id)
         else:
-            texts, other = _texts(content)
-            outputs.append(ToolOutput(call_id, texts, other))
+            outputs.append(_output(call_id, content))
     unread = _ids(items) - calls - {output.call_id for output in outputs}
     return RequestView(
         name, tuple(outputs), frozenset(calls), unlabelled, history_on_server, frozenset(unread)
     )
+
+
+@dataclass(frozen=True, slots=True)
+class _WithMedia:
+    """An object that was sent together with images or files."""
+
+    value: Any = field(repr=False)
+
+
+def _output(call_id: str, content: Any) -> ToolOutput:
+    media = isinstance(content, _WithMedia)
+    value = content.value if isinstance(content, _WithMedia) else content
+    if not isinstance(value, dict):
+        texts, other = _texts(value)
+        return ToolOutput(call_id, texts, other or media)
+    wrapper = None
+    if len(value) == 1:
+        [(key, inner)] = value.items()
+        wrapper = (key, inner if isinstance(inner, str) else json.dumps(inner))
+    return ToolOutput(call_id, (json.dumps(value),), media, wrapper)
 
 
 def _ids(items: list[Any]) -> set[str]:
@@ -118,10 +161,47 @@ def _anthropic(blocks: list[dict[str, Any]]) -> Iterator[_Entry]:
             yield "output", block.get("tool_use_id"), block.get("content")
 
 
+def _gemini(turns: list[dict[str, Any]]) -> Iterator[_Entry]:
+    """Read ``contents``. A response may leave out the ID that its call has.
+
+    Such a response is matched by function name, but only if the last turn with calls has a
+    single open call of that name. Anything else would be a guess and stays unlabelled.
+    """
+    waiting: dict[Any, list[Any]] = {}
+    for turn in turns:
+        parts = _blocks(turn.get("parts"))
+        calls = [c for p in parts if (c := _member(p, "functionCall", "function_call"))]
+        if calls:
+            waiting = {}
+        for call in calls:
+            waiting.setdefault(call.get("name"), []).append(call.get("id"))
+            yield "call", call.get("id"), None
+        responses = [r for p in parts if (r := _member(p, "functionResponse", "function_response"))]
+        for response in responses:
+            if response.get("id") in (same_name := waiting.get(response.get("name"), [])):
+                same_name.remove(response.get("id"))
+        for response in responses:
+            call_id = response.get("id")
+            if not call_id:
+                same_name = waiting.get(response.get("name"), [])
+                unlabelled = sum(
+                    not r.get("id") and r.get("name") == response.get("name") for r in responses
+                )
+                call_id = same_name.pop() if len(same_name) == unlabelled == 1 else None
+            content = response.get("response")
+            yield "output", call_id, _WithMedia(content) if response.get("parts") else content
+
+
+def _member(part: dict[str, Any], *names: str) -> dict[str, Any] | None:
+    return next((part[name] for name in names if isinstance(part.get(name), dict)), None)
+
+
 def _responses(items: list[dict[str, Any]]) -> Iterator[_Entry]:
     for item in items:
         if item.get("type") in ("function_call", "custom_tool_call"):
-            yield "call", item.get("call_id"), None
+            yield "call", item.get("call_id") or item.get("id"), None
+        elif item.get("type") == "function_result":  # Gemini Interactions
+            yield "output", item.get("call_id"), item.get("result")
         elif item.get("type") in ("function_call_output", "custom_tool_call_output"):
             yield "output", item.get("call_id"), item.get("output")
 

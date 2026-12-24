@@ -25,7 +25,16 @@ T = TypeVar("T")
 DEFAULT_TRACE = "default"
 
 # Endpoints that share a body shape with model requests but do not produce an answer.
-_NOT_MODEL_REQUESTS = ("/count_tokens", "/input_tokens", "/embeddings", "/moderations")
+_NOT_MODEL_REQUESTS = (
+    "/count_tokens",
+    "/input_tokens",
+    "/embeddings",
+    "/moderations",
+    "/cachedContents",
+    ":countTokens",
+    ":computeTokens",
+)
+_MODEL_REQUEST_KEYS = ("messages", "input", "contents")
 
 
 class ContextRecorder:
@@ -122,7 +131,7 @@ class ContextRecorder:
             parsed = json.loads(body)
         except (ValueError, RecursionError):
             return
-        if isinstance(parsed, dict) and ("messages" in parsed or "input" in parsed):
+        if isinstance(parsed, dict) and any(key in parsed for key in _MODEL_REQUEST_KEYS):
             self.request(parsed)
 
     @property

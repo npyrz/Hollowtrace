@@ -123,7 +123,7 @@ client = OpenAI(http_client=http)
 ```
 
 [`examples/openai_agent`](examples/openai_agent) is a complete check with the OpenAI SDK that runs
-offline. The [integration guide](docs/integration.md) covers Anthropic, async clients, threads,
+offline. The [integration guide](docs/integration.md) covers Anthropic, Gemini, async clients, threads,
 other providers and rules for data that you drop on purpose.
 
 What it reports: missing records and fields, changed values and types, additions, JSON that was cut
@@ -141,7 +141,7 @@ backup, or an offline device syncs an old write.
 <!-- end -->
 
 Give GhostMemory a class or function that opens your store. It needs `add`, `delete`, `search` and
-`close`. Save this as `check_memory.py`:
+`close`, which may be `async`. Save this as `check_memory.py`:
 
 ```python
 # check_memory.py
@@ -398,7 +398,7 @@ a real backup, deletes, reopens the store and probes again after every event.
   erasure and not a compliance certificate.
 - GhostMemory only writes and deletes inside directories that it created for the run. What your
   adapter opens is up to you. Use the workspace it is given, never a database with real data.
-- Version 0.1 is tested on Windows and Linux. macOS is untested.
+- Every change is tested on Windows, Linux and macOS. The seven public cases ran on Windows and Linux.
 
 ## Privacy
 
@@ -439,10 +439,9 @@ These numbers belong to their authors and the systems they tested.
 These are the known gaps, in the order we would like to close them. There are no dates. If one of them
 matters to you, [open an issue](https://github.com/npyrz/hollowtrace/issues).
 
-- **macOS.** Run every check there, as on Windows and Linux.
 - **A package on PyPI,** so that installing does not need Git.
 - **Examples for more memory stores.** Today there is one, for SQLite.
-- **More request formats,** beyond OpenAI, Anthropic and the neutral one.
+- **More request formats,** beyond OpenAI, Anthropic, Gemini and the neutral one.
 
 ## Contributing
 

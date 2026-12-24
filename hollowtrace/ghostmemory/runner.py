@@ -6,8 +6,10 @@ Each scenario gets its own directories and its own store. Every claim rests on a
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import traceback
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import AsyncIterable, Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -143,6 +145,7 @@ class _Run:
         self._on_error = on_error
         self._store: MemoryStore | None = None
         self._ids: dict[str, str] = {}
+        self._loop: asyncio.Runner | None = None
 
     def execute(self) -> tuple[Finding | None, Problem | None]:
         steps = {
@@ -165,6 +168,9 @@ class _Run:
             self._close()
         except _Inconclusive as stop:
             problem = problem or stop.problem
+        finally:
+            if self._loop is not None:
+                self._loop.close()
         return finding, problem
 
     def summary(self, finding: Finding | None, problem: Problem | None) -> dict[str, Any]:
@@ -379,13 +385,24 @@ class _Run:
         store = self._session()
 
         def read() -> list[Hit]:
-            found: Iterable[str | Hit] = store.search(query)
-            return [
-                Hit(item) if isinstance(item, str) else Hit(item.text, item.source)
-                for item in ([found] if isinstance(found, str) else found)
-            ]
+            found: Any = self._settle("search()", store.search(query))
+            if isinstance(found, str | Mapping):
+                found = [found]
+            if not isinstance(found, Iterable):
+                raise _Inconclusive(messages.unreadable_result(self._where(), _kind(found)))
+            return [hit for item in found for hit in self._hits(item)]
 
         return self._call("search", read)
+
+    def _hits(self, item: Any) -> list[Hit]:
+        """One search result. Every text in a dictionary counts, since the agent gets it all."""
+        if isinstance(item, str):
+            return [Hit(item)]
+        if isinstance(item, Mapping | list | tuple):
+            return [Hit(text) for text in _strings(item)]
+        if isinstance(getattr(item, "text", None), str):
+            return [Hit(item.text, getattr(item, "source", "memory"))]
+        raise _Inconclusive(messages.unreadable_result(self._where(), f"a list of {_kind(item)}"))
 
     def _finds(self, memory: Memory) -> bool:
         return any(memory.found_in(hit.text) for hit in self._search(memory.query))
@@ -409,9 +426,31 @@ class _Run:
             raise _Inconclusive(messages.never_planted_found(self._where()))
         return seen
 
+    def _settle(self, action: str, value: Any) -> Any:
+        """Wait for an ``async`` method. One loop serves the whole scenario, because
+        connections usually belong to the loop that opened them."""
+        stream = isinstance(value, AsyncIterable)
+        if not stream and not inspect.isawaitable(value):
+            return value
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            pass
+        else:
+            if inspect.iscoroutine(value):
+                value.close()  # or Python warns that it was never awaited
+            raise _Inconclusive(messages.loop_is_running(self._where(), action))
+
+        async def wait() -> Any:
+            return [item async for item in value] if stream else await value
+
+        self._loop = self._loop or asyncio.Runner()
+        return self._loop.run(wait())
+
     def _call(self, action: str, function: Callable[[], T]) -> T:
         try:
-            return function()
+            result: T = self._settle(f"{action}()", function())
+            return result
         except (_Violation, _Inconclusive):
             raise
         except (Exception, SystemExit) as error:
@@ -437,6 +476,24 @@ class _Run:
         if seen is not None and seen.target_sources:
             where["found_in"] = sorted(seen.target_sources)
         return where
+
+
+def _kind(value: Any) -> str:
+    return "nothing" if value is None else f"{type(value).__name__} objects"
+
+
+def _strings(value: Any) -> Iterator[str]:
+    """Every string inside nested dictionaries and lists, without the keys."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, Mapping):
+        for member in value.values():
+            yield from _strings(member)
+    elif isinstance(value, list | tuple):
+        for member in value:
+            yield from _strings(member)
+    elif isinstance(getattr(value, "text", None), str):
+        yield value.text
 
 
 def _location(error: BaseException) -> str | None:
