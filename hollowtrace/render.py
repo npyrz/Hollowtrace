@@ -34,6 +34,8 @@ def render(report: Report, terminal: Terminal, *, show_keys: bool = False) -> st
 def finding(item: Finding, terminal: Terminal, *, show_keys: bool = False) -> str:
     """One ContextLoss finding."""
     where = item.where
+    if "facts" in where:
+        return _lost_facts(item, terminal)
     call = f"{where['tool']} ({where['call_id']})"
     if where.get("trace_id") not in (None, "default"):
         call += f" in trace {where['trace_id']}"
@@ -48,6 +50,22 @@ def finding(item: Finding, terminal: Terminal, *, show_keys: bool = False) -> st
         lines.append(terminal.labelled("which", which))
     lines.append(terminal.labelled("fix", item.fix))
     return "\n".join(lines)
+
+
+def _lost_facts(item: Finding, terminal: Terminal) -> str:
+    where = item.where
+    names = ", ".join(where["facts"])
+    if where.get("trace_id") not in (None, "default"):
+        names += f" in trace {where['trace_id']}"
+    return "\n".join(
+        [
+            f"  {terminal.red(terminal.sign('bad'))} {terminal.bold(printable(item.message))}  "
+            f"{terminal.dim(item.code)}",
+            terminal.labelled("facts", names),
+            terminal.labelled("lost", _transition(where)),
+            terminal.labelled("fix", item.fix),
+        ]
+    )
 
 
 def problem(item: Problem, terminal: Terminal) -> str:
@@ -205,6 +223,8 @@ def _kept_deleted(scenario: Mapping[str, Any], terminal: Terminal, width: int) -
 
 def _place(where: Mapping[str, Any]) -> str:
     parts = []
+    if "fact" in where:
+        parts.append(f"fact {where['fact']}")
     if "tool" in where:
         call = f" ({where['call_id']})" if "call_id" in where else ""
         parts.append(f"{where['tool']}{call}")
@@ -240,13 +260,16 @@ def _clean_line(report: Report, terminal: Terminal) -> str:
     sign = terminal.green(terminal.sign("ok"))
     if report.check == "ghostmemory":
         return f"  {sign} Nothing that was deleted came back"
-    checked = report.details.get("comparisons", 0)
-    line = (
-        f"  {sign} Every tool result arrived intact  {terminal.dim(plural(checked, 'comparison'))}"
+    checked = {
+        "Every tool result arrived intact": ("comparisons", "comparison"),
+        "Every argument reached its tool": ("arguments_compared", "call"),
+        "Every fact stayed when the history got shorter": ("facts_checked", "fact"),
+    }
+    return "\n".join(
+        f"  {sign} {text}  {terminal.dim(plural(count, unit))}"
+        for text, (name, unit) in checked.items()
+        if (count := report.details.get(name, 0))
     )
-    if calls := report.details.get("arguments_compared", 0):
-        line += f"\n  {sign} Every argument reached its tool  {terminal.dim(plural(calls, 'call'))}"
-    return line
 
 
 def _verdict(report: Report, terminal: Terminal) -> str:

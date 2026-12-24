@@ -10,7 +10,7 @@ Independent checks share one report format:
 
 __version__ = "0.2.2"
 
-from hollowtrace.contextloss import Allow, ContextPolicy, ContextRecorder
+from hollowtrace.contextloss import Allow, ContextPolicy, ContextRecorder, Fact
 from hollowtrace.ghostmemory import Hit, Update, Workspace, check_memory
 from hollowtrace.report import CheckFailed, Finding, Instance, Note, Problem, Report, Suppressed
 
@@ -19,6 +19,7 @@ __all__ = [
     "CheckFailed",
     "ContextPolicy",
     "ContextRecorder",
+    "Fact",
     "Finding",
     "Hit",
     "Instance",

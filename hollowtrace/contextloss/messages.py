@@ -11,6 +11,7 @@ from typing import Any
 
 from hollowtrace.contextloss.arguments import CHANGED, DEFAULT, MISSING
 from hollowtrace.contextloss.diff import Difference
+from hollowtrace.contextloss.facts import Outcome
 from hollowtrace.report import Finding, Instance, Note, Problem, plural
 
 
@@ -180,6 +181,73 @@ _DESCRIPTIONS: dict[str, Callable[[_Loss], tuple[str, str]]] = {
     CHANGED: _changed_argument,
 }
 FINDING_CODES = tuple(_DESCRIPTIONS)
+
+
+# The name of a fact is in ``where`` and not in the message, because the summary for GitHub quotes
+# nothing from a policy.
+def missing_facts(
+    trace_id: str, last_seen: int, lost: Sequence[int], names: Sequence[str]
+) -> Finding:
+    step = {
+        "last_intact": f"request {last_seen}",
+        "first_changed": f"request {lost[0]}",
+        "stages_observed": 0,
+    }
+    where = {
+        "trace_id": trace_id,
+        "facts": list(names),
+        "requests": list(lost),
+        "transition": step,
+    }
+    return Finding(
+        "missing-fact",
+        "A fact that must stay is no longer in the request"
+        if len(names) == 1
+        else f"{len(names)} facts that must stay are no longer in the request",
+        "Look at how the history is summarized or cut. Tell the summary to keep them, or send them "
+        "outside of the history, for example in the system prompt. If the summary uses other "
+        "words, add those to the fact. If this is a new conversation, use a new trace ID.",
+        count=len(names),
+        where=where,
+    )
+
+
+def fact_not_observed(fact: str) -> Problem:
+    return Problem(
+        "fact-not-observed",
+        "No request has this fact, so nothing can be said about it",
+        "Check its text. It has to appear as you wrote it, apart from upper and lower case.",
+        {"fact": fact},
+    )
+
+
+def shortening_not_observed(fact: str) -> Problem:
+    return Problem(
+        "shortening-not-observed",
+        "The message with this fact was never dropped from the history, so nothing was tested",
+        "Make the conversation long enough, or the limit low enough, that your application cuts "
+        "the history, and record the request after that. A request only counts for the same "
+        "conversation if it has the same tools or system prompt.",
+        {"fact": fact},
+    )
+
+
+def unreadable_history(trace_id: str, outcome: Outcome) -> Problem:
+    return Problem(
+        "unreadable-history",
+        "The provider shortened the history on its side, so nobody can see if this fact is left",
+        "Test this with a summary that your application writes, or send the fact outside of the "
+        "history, for example in the system prompt.",
+        {"trace_id": trace_id, "fact": outcome.fact, "request": outcome.unreadable},
+    )
+
+
+def beside(where: Mapping[str, Any]) -> Note:
+    return Note(
+        "side-request",
+        "This request does not continue the conversation, so it was not searched for facts",
+        where,
+    )
 
 
 def nothing_compared() -> Problem:

@@ -21,6 +21,7 @@ from hollowtrace.contextloss import (
     Allow,
     ContextPolicy,
     ContextRecorder,
+    Fact,
     PolicyError,
     TraceError,
     check_events,
@@ -129,6 +130,14 @@ def _add_contextloss(commands: Any) -> None:
     pair.add_argument("--request", type=Path, metavar="FILE", help="the model request body as JSON")
     pair.add_argument("--call-id", metavar="ID", help="needed if the request has several outputs")
     _add_policy(check)
+    check.add_argument(
+        "--fact",
+        action="append",
+        default=[],
+        metavar="NAME=TEXT",
+        help="this text must stay when the history of a conversation gets shorter, for example "
+        "'order=A-1042'; repeat it with the same name for other wordings that will do",
+    )
     _add_output(check)
     check.set_defaults(run=_run_contextloss)
 
@@ -308,6 +317,8 @@ def _run_claude(options: argparse.Namespace) -> int:
     target = f"claude with {options.mcp or 'an MCP server'}"
     try:
         policy = _policy(options)
+        if policy.facts:
+            raise PolicyError("facts need a long conversation, and this command asks one question")
     except PolicyError as error:
         return _refuse(options, "contextloss", target, "invalid-policy", str(error), "claude")
     command = options.server_command
@@ -411,12 +422,21 @@ def _policy(options: argparse.Namespace) -> ContextPolicy:
         if not separator or not path or not names:
             raise PolicyError(f"--key {text} should look like orders=order_id")
         keys[path] = [name.strip() for name in names.split(",")]
+    facts = {fact.name: fact for fact in base.facts}
+    given: dict[str, list[str]] = {}
+    for text in getattr(options, "fact", ()):
+        name, separator, wording = text.partition("=")
+        if not separator:
+            raise PolicyError("--fact should look like order=A-1042")
+        given.setdefault(name.strip(), []).append(wording)
+    facts |= {name: Fact(name, wordings) for name, wordings in given.items()}
     allow = [Allow(path, reason="allowed on the command line") for path in options.allow]
     return ContextPolicy(
         keys=keys,
         allow=(*base.allow, *allow),
         history=options.history or base.history,
         ignore_uncaptured=options.ignore_uncaptured or base.ignore_uncaptured,
+        facts=tuple(facts.values()),
     )
 
 

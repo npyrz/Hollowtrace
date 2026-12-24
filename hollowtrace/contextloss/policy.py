@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, get_args
 
 from hollowtrace.contextloss.arguments import CHANGED, MISSING
 from hollowtrace.contextloss.diff import Difference, KeyRule, canonical
+from hollowtrace.contextloss.facts import normalize
 from hollowtrace.contextloss.paths import KeyIs, Pattern, PatternError, Position
 
 History = Literal["paired", "all", "first"]
@@ -80,6 +81,31 @@ class Allow:
 
 
 @dataclass(frozen=True, slots=True)
+class Fact:
+    """Something that must stay in the conversation, also after its history was summarized.
+
+    ``name`` is shown in reports, ``text`` never is. Give several texts if any of them will do, for
+    example ``Fact("no email", ["never email", "do not email"])``.
+    """
+
+    name: str
+    text: str | Sequence[str] = field(repr=False)
+    wanted: tuple[str, ...] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise PolicyError("a fact needs a name")
+        texts = (self.text,) if isinstance(self.text, str) else self.text
+        if (
+            not isinstance(texts, list | tuple)
+            or not texts
+            or not all(isinstance(text, str) and normalize(text) for text in texts)
+        ):
+            raise PolicyError(f"the fact {self.name} needs a text, or a list of texts")
+        object.__setattr__(self, "wanted", tuple(map(normalize, texts)))
+
+
+@dataclass(frozen=True, slots=True)
 class ContextPolicy:
     """How to compare tool results with requests.
 
@@ -94,12 +120,16 @@ class ContextPolicy:
 
     ``ignore_uncaptured`` accepts tool outputs whose raw result was never recorded. By default
     they make the run incomplete, because nothing can be said about them.
+
+    ``facts`` must stay in every request after the first one that has them. The run is incomplete
+    if no request left out a message with the fact, because then nothing was tested.
     """
 
     keys: Mapping[str, str | Sequence[str]] = field(default_factory=dict)
     allow: Sequence[Allow] = ()
     history: History = "paired"
     ignore_uncaptured: bool = False
+    facts: Sequence[Fact] = ()
     key_rules: tuple[KeyRule, ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -119,6 +149,9 @@ class ContextPolicy:
             except PatternError as error:
                 raise PolicyError(str(error)) from None
         object.__setattr__(self, "key_rules", tuple(rules))
+        names = [fact.name for fact in self.facts]
+        if twice := sorted({name for name in names if names.count(name) > 1}):
+            raise PolicyError(f"several facts are called {', '.join(twice)}")
 
 
 def load_policy(path: Path) -> ContextPolicy:
@@ -133,7 +166,7 @@ def load_policy(path: Path) -> ContextPolicy:
     table = document.get("contextloss", {})
     if not isinstance(table, dict):
         raise PolicyError("[contextloss] must be a table")
-    known = {"keys", "allow", "history", "ignore_uncaptured"}
+    known = {"keys", "allow", "history", "ignore_uncaptured", "fact"}
     if unknown := sorted(set(table) - known):
         raise PolicyError(f"unknown settings in [contextloss]: {', '.join(unknown)}")
     rules = table.get("allow", [])
@@ -150,7 +183,17 @@ def load_policy(path: Path) -> ContextPolicy:
         allow=tuple(_rule(rule) for rule in rules),
         history=table.get("history", "paired"),
         ignore_uncaptured=ignore,
+        facts=tuple(_facts(table.get("fact", []))),
     )
+
+
+def _facts(tables: Any) -> Iterator[Fact]:
+    if not isinstance(tables, list) or not all(isinstance(table, dict) for table in tables):
+        raise PolicyError("use [[contextloss.fact]] for each fact")
+    for table in tables:
+        if set(table) != {"name", "text"}:
+            raise PolicyError("[[contextloss.fact]] needs name and text, and nothing else")
+        yield Fact(**table)
 
 
 def _rule(table: dict[str, Any]) -> Allow:
