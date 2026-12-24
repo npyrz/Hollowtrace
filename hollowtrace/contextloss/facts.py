@@ -7,6 +7,7 @@ the fact went away, because of a summary or a limit. Texts are compared, never t
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -16,6 +17,7 @@ from typing import Any
 from hollowtrace.contextloss.decode import parse_container
 from hollowtrace.contextloss.diff import canonical
 
+_DATE = re.compile(r"\d{4}-\d\d-\d\d")
 _SEPARATOR = "\0"  # a fact cannot begin in one value and end in the next
 _SYSTEM = ("system", "developer")
 _SYSTEM_FIELDS = ("system", "instructions", "systemInstruction", "system_instruction")
@@ -38,24 +40,27 @@ def normalize(text: str) -> str:
 
 def contains(text: str, wanted: str) -> bool:
     """Whether a normalized text has these words. ``50`` is not in ``150`` or ``50.5``."""
+    is_number = not any(char.isalpha() or char == "-" for char in wanted)
+    is_date = _DATE.fullmatch(wanted) is not None
     start = text.find(wanted)
     while start != -1:
         end = start + len(wanted)
-        if not _joined(text[max(0, start - 2) : start][::-1], wanted[0]) and not _joined(
-            text[end : end + 2], wanted[-1]
-        ):
+        before, after = text[max(0, start - 2) : start][::-1], text[end : end + 2]
+        if is_date and after[:1] == "t" and after[1:].isdecimal():
+            after = ""  # the time follows, as in 2027-01-15T09:00
+        if not _joined(before, wanted[0], is_number) and not _joined(after, wanted[-1], is_number):
             return True
         start = text.find(wanted, start + 1)
     return False
 
 
-def _joined(beside: str, edge: str) -> bool:
+def _joined(beside: str, edge: str, is_number: bool) -> bool:
     """Whether the characters beside a match belong to the same word or number."""
     if not beside or not _in_word(edge):
         return False
     if _in_word(beside[0]):
         return True
-    return edge.isdecimal() and beside[0] in ".," and beside[1:].isdecimal()
+    return is_number and edge.isdecimal() and beside[0] in ".," and beside[1:].isdecimal()
 
 
 def _in_word(char: str) -> bool:
@@ -122,7 +127,9 @@ def check_history(
     conversations: list[list[_History]] = []
     for index, body, on_server in requests:
         history = _read(index, body, on_server)
-        same = [c for c in conversations if on_server or any(history.continues(h) for h in c)]
+        same = [c for c in conversations if any(history.continues(h) for h in c)]
+        if on_server and not same:  # it has only new messages, so there may be nothing to compare
+            same = conversations
         if same:
             same[-1].append(history)
         else:
@@ -147,7 +154,7 @@ def _split(conversation: list[_History]) -> tuple[list[_History], list[int]]:
     window: set[tuple[str, str]] = set()
     for position, history in enumerate(conversation):
         if history.on_server:
-            window |= history.identities
+            window = window | history.identities
         else:
             gone = window - history.identities
             if gone and any(gone <= later.identities for later in conversation[position + 1 :]):
@@ -179,7 +186,7 @@ def _follow(name: str, texts: Sequence[str], conversation: Iterable[_History]) -
         in_system = any(map(has, history.system))
         present = in_system or any(message.sure for message in carriers)
         if history.on_server:
-            window += history.messages
+            window = [*window, *history.messages]
             if present and not lost:
                 last_seen = history.index
             continue

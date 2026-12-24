@@ -216,6 +216,21 @@ def test_history_on_the_server_cannot_be_followed() -> None:
     assert outcome(check(responses(LONG[2]), news, responses(LONG[2], *LOST))) == LOSS
 
 
+def test_new_messages_do_not_change_an_earlier_request() -> None:
+    twin = Fact("twin", ORDER.text)
+    later = responses(user("It is A-1042."), previous_response_id="r1")
+    report = check(responses(*LONG), responses(*LOST), later, facts=(ORDER, twin))
+    assert outcome(report) == LOSS
+    assert report.findings[0].where["facts"] == ["order", "twin"]
+
+
+def test_new_messages_join_the_conversation_with_the_same_instructions() -> None:
+    guard = {"instructions": "Is this allowed?", "input": [user("Which helmet?")]}
+    news = responses(user("It is A-1042."), previous_response_id="r1")
+    report = check(responses(LONG[2]), guard, news, guard, responses(LONG[2], *KEPT))
+    assert outcome(report) == CLEAN
+
+
 def test_thoughts_and_tool_descriptions_do_not_count() -> None:
     thought = assistant([{"type": "thinking", "thinking": "A-1042", "signature": "A-1042"}])
     tools = [{"name": "find", "description": "Such as A-1042"}]
@@ -243,6 +258,9 @@ def test_thoughts_and_tool_descriptions_do_not_count() -> None:
         ("\u8ba2\u5355A-1042\u53f7", "A-1042", True),
         ("order_50", "50", False),
         ("(50%)", "50%", True),
+        ("A-1042,1850", "A-1042", True),
+        ("due 2027-01-15T09:00", "2027-01-15", True),
+        ("due 2027-01-15th", "2027-01-15", False),
     ],
 )
 def test_whole_words_count(text: str, wanted: str, found: bool) -> None:
