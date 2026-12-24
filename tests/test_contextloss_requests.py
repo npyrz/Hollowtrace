@@ -63,6 +63,31 @@ def interaction(result: Any) -> dict[str, Any]:
     return {"model": "example", "input": [step], "previous_interaction_id": "i1"}
 
 
+def bedrock(*content: Any) -> dict[str, Any]:
+    use = {"toolUse": {"toolUseId": "c1", "name": "t", "input": {}}}
+    result = {"toolResult": {"toolUseId": "c1", "content": list(content)}}
+    return {
+        "messages": [
+            {"role": "user", "content": [{"text": "question"}]},
+            {"role": "assistant", "content": [use]},
+            {"role": "user", "content": [result]},
+        ]
+    }
+
+
+def ollama(*texts: str, calls: int | None = None, call_id: str | None = None) -> dict[str, Any]:
+    """Without ``call_id``, this is what the Python client sends: it knows no IDs."""
+    named = {"id": call_id} if call_id else {}
+    call = {**named, "function": {"name": "t", "arguments": {}}}
+    return {
+        "messages": [
+            {"role": "user", "content": "question"},
+            {"role": "assistant", "tool_calls": [call] * (len(texts) if calls is None else calls)},
+            *({"role": "tool", "tool_name": "t", "content": text} for text in texts),
+        ]
+    }
+
+
 @pytest.mark.parametrize(
     "build",
     [
@@ -82,6 +107,11 @@ def interaction(result: Any) -> dict[str, Any]:
         lambda text: gemini([("c1", "t")], [(None, "t", {"output": text})]),
         lambda text: interaction([{"type": "text", "text": text}]),
         lambda text: interaction({"result": json.loads(text)}),
+        lambda text: bedrock({"json": json.loads(text)}),
+        lambda text: bedrock({"json": {"result": json.loads(text)}}),
+        lambda text: bedrock({"text": text}),
+        lambda text: ollama(text),
+        lambda text: ollama(text, call_id="c1"),
     ],
     ids=[
         "chat",
@@ -96,6 +126,11 @@ def interaction(result: Any) -> dict[str, Any]:
         "gemini-wrapped-text",
         "gemini-interactions",
         "gemini-interactions-object",
+        "bedrock-json",
+        "bedrock-wrapped",
+        "bedrock-text",
+        "ollama",
+        "ollama-id-in-call",
     ],
 )
 def test_every_wire_format(build: Any) -> None:
@@ -154,11 +189,10 @@ class TestGemini:
     @pytest.mark.parametrize(
         ("calls", "responses", "others"),
         [
-            ([("c1", "t"), ("c2", "t")], [(None, "t", ROWS), (None, "t", ROWS)], ["c2"]),
-            ([(None, "t")], [(None, "t", ROWS)], []),
+            ([("c1", "t"), ("c2", "t")], [(None, "t", SHORT), (None, "t", {})], ["c2"]),
             ([("c1", "t")], [(None, "t", ROWS), (None, "t", ROWS)], []),
         ],
-        ids=["two-calls", "no-ids-at-all", "two-responses"],
+        ids=["two-calls", "two-responses"],
     )
     def test_a_response_that_fits_no_single_call_is_not_guessed(
         self, calls: Any, responses: Any, others: Any
@@ -166,6 +200,10 @@ class TestGemini:
         report = self.check(ROWS, gemini(calls, responses), *others)
         assert (report.exit_code, report.findings) == (2, ())
         assert {e.code for e in report.errors} == {"unlabelled-output"}
+
+    def test_without_any_ids_the_content_decides(self) -> None:
+        calls, answers = [(None, "t")] * 2, [(None, "t", ROWS)] * 2
+        assert self.check(ROWS, gemini(calls, answers), "c2").ok
 
     def test_media_next_to_a_response_is_noted(self) -> None:
         body = gemini([("c1", "t")], [("c1", "t", ROWS)])
@@ -213,49 +251,96 @@ class TestSideRequests:
         assert codes(recorder.check(ContextPolicy(history="all"))) == [("missing-result", "$", 1)]
 
 
-def bedrock(content: Any) -> dict[str, Any]:
-    use = {"toolUse": {"toolUseId": "c1", "name": "t", "input": {}}}
-    result = {"toolResult": {"toolUseId": "c1", "content": [content]}}
-    return {
-        "messages": [
-            {"role": "assistant", "content": [use]},
-            {"role": "user", "content": [result]},
-        ]
-    }
-
-
-OLLAMA = {
-    "messages": [
-        {"role": "assistant", "tool_calls": [{"function": {"name": "t", "arguments": {}}}]},
-        {"role": "tool", "tool_name": "t", "content": json.dumps(ROWS)},
-    ]
-}
-
-
-@pytest.mark.parametrize(
-    ("body", "code"),
-    [
-        (bedrock({"json": ROWS}), "unrecognized-request"),
-        (bedrock({"text": json.dumps(ROWS)}), "unrecognized-request"),
-        (
-            {"input": [{"type": "shell_call_output", "call_id": "c1", "output": []}]},
-            "unrecognized-request",
-        ),
-        (OLLAMA, "unlabelled-output"),
-    ],
-    ids=["bedrock-json", "bedrock-text", "responses-other-tool", "ollama"],
-)
 @pytest.mark.parametrize("after", [[], [SIDE]], ids=["alone", "then-side-request"])
-def test_a_result_in_an_unreadable_form_is_not_called_lost(
-    body: Any, code: str, after: Any
-) -> None:
+def test_a_result_in_an_unreadable_form_is_not_called_lost(after: Any) -> None:
+    body = {"input": [{"type": "shell_call_output", "call_id": "c1", "output": []}]}
     recorder = ContextRecorder()
     recorder.tool_result("c1", ROWS, tool="t")
     for request in [body, *after]:
         recorder.request(request)
     report = recorder.check()
     assert (report.exit_code, report.findings) == (2, ())
-    assert [e.code for e in report.errors] == [code]
+    assert [e.code for e in report.errors] == ["unrecognized-request"]
+
+
+def test_bedrock_media_and_several_blocks() -> None:
+    recorder = ContextRecorder()
+    recorder.tool_result("c1", ROWS["rows"], tool="t")
+    recorder.request(bedrock(*({"json": row} for row in ROWS["rows"]), {"image": {}}))
+    report = recorder.check()
+    assert (report.status, [n.code for n in report.notes]) == ("clean", ["other-media"])
+
+
+CUT = {"city": "Rome", "rows": [1]}
+
+
+class TestWithoutCallIds:
+    """Ollama's Python client has no call IDs, so the tool name and the content must do."""
+
+    A, B, C = ({"city": city, "rows": [1, 2, 3]} for city in ("Oslo", "Rome", "Lima"))
+
+    def check(self, results: list[Any], *bodies: dict[str, Any], **policy: Any) -> Report:
+        recorder = ContextRecorder()
+        for number, result in enumerate(results, 1):
+            recorder.tool_result(f"c{number}", result, tool="t")
+        for body in bodies:
+            recorder.request(body)
+        return recorder.check(ContextPolicy(**policy))
+
+    def sent(self, *values: Any, calls: int | None = None) -> dict[str, Any]:
+        return ollama(*map(json.dumps, values), calls=calls)
+
+    def test_intact_results_are_matched_in_any_order(self) -> None:
+        report = self.check([self.A, self.B, self.B], self.sent(self.B, self.A, self.B))
+        assert (report.status, report.details["comparisons"]) == ("clean", 3)
+
+    def test_the_only_changed_one_is_found_by_elimination(self) -> None:
+        report = self.check([self.A, self.B, self.C], self.sent(self.C, CUT, self.A))
+        assert codes(report) == [("missing-record", "$.rows[*]", 2)]
+        assert report.findings[0].where["call_id"] == "c2"
+
+    def test_two_changed_ones_are_not_guessed(self) -> None:
+        report = self.check([self.A, self.B], self.sent(CUT, {"city": "Oslo"}))
+        assert (report.exit_code, report.findings) == (2, ())
+        assert [e.code for e in report.errors] == ["unlabelled-output"]
+
+    def test_a_call_without_its_output_is_a_loss(self) -> None:
+        report = self.check([self.A, self.B], self.sent(self.A, calls=2))
+        assert codes(report) == [("missing-result", "$", 1)]
+        assert report.findings[0].where["call_id"] == "c2"
+
+    def test_which_of_two_outputs_is_missing_can_stay_open(self) -> None:
+        report = self.check([self.A, self.B], self.sent(calls=1))
+        assert (report.exit_code, report.findings) == (2, ())
+        assert {e.code for e in report.errors} == {"unrecognized-request"}
+
+    def test_a_trimmed_turn_is_a_note(self) -> None:
+        report = self.check([self.A, self.B], self.sent(self.A, self.B), self.sent(self.B))
+        assert (report.status, [n.code for n in report.notes]) == ("clean", ["history-trimmed"])
+
+    def test_the_output_of_a_failed_call_is_not_taken_for_a_result(self) -> None:
+        recorder = ContextRecorder()
+        recorder.tool_result("c1", self.A, tool="t")
+        recorder.call_failed("c2", tool="t")
+        recorder.request(ollama("error: timeout", json.dumps(self.A)))
+        assert recorder.check().ok
+        recorder.request(ollama("error: timeout", json.dumps(CUT)))
+        assert recorder.check().exit_code == 2
+
+    def test_a_result_recorded_under_another_name_is_not_matched(self) -> None:
+        recorder = ContextRecorder()
+        recorder.tool_result("c1", self.A, tool="other")
+        recorder.request(self.sent(self.A))
+        report = recorder.check()
+        assert [e.code for e in report.errors] == ["unlabelled-output"]
+
+    def test_a_result_from_after_the_request_is_not_matched(self) -> None:
+        recorder = ContextRecorder()
+        recorder.tool_result("c1", self.A, tool="t")
+        recorder.request(self.sent(self.A))
+        recorder.tool_result("c2", self.A, tool="t")
+        recorder.request(self.sent(self.A, self.A))
+        assert recorder.check().ok
 
 
 class TestTurns:

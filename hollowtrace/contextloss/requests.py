@@ -1,8 +1,8 @@
 """Find tool outputs inside a serialized model request.
 
-Five wire formats are recognized by shape: OpenAI Chat Completions, OpenAI Responses, Anthropic
-Messages, Gemini generateContent and Gemini Interactions. Any other provider
-can be recorded in the ``tool_outputs`` form::
+These wire formats are recognized by shape: OpenAI Chat Completions and Responses, Anthropic
+Messages, Gemini generateContent and Interactions, Bedrock Converse and Ollama chat. Any other
+provider can be recorded in the ``tool_outputs`` form::
 
     {"tool_outputs": [{"call_id": "call_1", "content": "..."}], "tool_calls": ["call_1"]}
 """
@@ -10,8 +10,9 @@ can be recorded in the ``tool_outputs`` form::
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
-from dataclasses import dataclass, field
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 
@@ -45,7 +46,10 @@ class RequestView:
     format: str
     outputs: tuple[ToolOutput, ...]
     call_ids: frozenset[str]
-    unlabelled_outputs: int = 0
+    # Outputs that carry no ID, each with the name of its tool if the request has that.
+    loose_outputs: tuple[tuple[str | None, ToolOutput], ...] = ()
+    # How many calls without an ID the request mentions, by tool name.
+    loose_calls: Mapping[str, int] = field(default_factory=dict)
     history_on_server: bool = False
     # IDs that appear in the body, but not in a call or output that was understood.
     unread_ids: frozenset[str] = frozenset()
@@ -59,20 +63,17 @@ def read_request(body: Any) -> RequestView | None:
         return _build("tool_outputs", _normalized(body), [])
     if isinstance(body.get("messages"), list):
         messages = [m for m in body["messages"] if isinstance(m, dict)]
-        blocks = [
-            block
-            for message in messages
-            for block in _blocks(message.get("content"))
-            if block.get("type") in ("tool_use", "tool_result")
-        ]
-        if blocks:
+        blocks = [block for message in messages for block in _blocks(message.get("content"))]
+        if any(block.get("type") in ("tool_use", "tool_result") for block in blocks):
             return _build("anthropic-messages", _anthropic(blocks), messages)
-        return _build("openai-chat", _chat(messages), messages)
+        if any("toolUse" in block or "toolResult" in block for block in blocks):
+            return _build("bedrock-converse", _bedrock(blocks), messages)
+        return _build("openai-chat", _by_name(_chat_turns(messages)), messages)
     if isinstance(body.get("contents"), list | dict | str):
         contents = body["contents"] if isinstance(body["contents"], list) else [body["contents"]]
         turns = [c for c in contents if isinstance(c, dict)]
         cached = bool(body.get("cachedContent"))
-        return _build("gemini", _gemini(turns), turns, history_on_server=cached)
+        return _build("gemini", _by_name(_gemini_turns(turns)), turns, history_on_server=cached)
     if isinstance(body.get("input"), list | str):
         items = body["input"] if isinstance(body["input"], list) else []
         on_server = any(
@@ -84,47 +85,69 @@ def read_request(body: Any) -> RequestView | None:
     return None
 
 
-# An entry is either a call that the request mentions or an output that it carries.
-_Entry = tuple[str, Any, Any]
+@dataclass(frozen=True, slots=True)
+class _Call:
+    """A call that the request mentions."""
 
-
-def _build(
-    name: str, entries: Iterator[_Entry], items: list[Any], *, history_on_server: bool = False
-) -> RequestView:
-    outputs: list[ToolOutput] = []
-    calls: set[str] = set()
-    unlabelled = 0
-    for kind, call_id, content in entries:
-        if not isinstance(call_id, str) or not call_id:
-            unlabelled += kind == "output"
-        elif kind == "call":
-            calls.add(call_id)
-        else:
-            outputs.append(_output(call_id, content))
-    unread = _ids(items) - calls - {output.call_id for output in outputs}
-    return RequestView(
-        name, tuple(outputs), frozenset(calls), unlabelled, history_on_server, frozenset(unread)
-    )
+    call_id: Any
+    name: Any = None
 
 
 @dataclass(frozen=True, slots=True)
-class _WithMedia:
-    """An object that was sent together with images or files."""
+class _Output:
+    """An output that the request carries. ``media`` means that images or files are with it."""
 
-    value: Any = field(repr=False)
+    call_id: Any
+    content: Any = field(repr=False)
+    name: Any = None
+    media: bool = False
 
 
-def _output(call_id: str, content: Any) -> ToolOutput:
-    media = isinstance(content, _WithMedia)
-    value = content.value if isinstance(content, _WithMedia) else content
+def _build(
+    name: str,
+    entries: Iterable[_Call | _Output],
+    items: list[Any],
+    *,
+    history_on_server: bool = False,
+) -> RequestView:
+    outputs: list[ToolOutput] = []
+    calls: set[str] = set()
+    loose: list[tuple[str | None, ToolOutput]] = []
+    loose_calls: Counter[str] = Counter()
+    for entry in entries:
+        call_id = entry.call_id if isinstance(entry.call_id, str) else ""
+        tool = entry.name if isinstance(entry.name, str) and entry.name else None
+        if isinstance(entry, _Output):
+            if call_id:
+                outputs.append(_read(entry, call_id))
+            else:
+                loose.append((tool, _read(entry, "")))
+        elif call_id:
+            calls.add(call_id)
+        elif tool:
+            loose_calls[tool] += 1
+    unread = _ids(items) - calls - {output.call_id for output in outputs}
+    return RequestView(
+        name,
+        tuple(outputs),
+        frozenset(calls),
+        tuple(loose),
+        loose_calls,
+        history_on_server,
+        frozenset(unread),
+    )
+
+
+def _read(entry: _Output, call_id: str) -> ToolOutput:
+    value = entry.content
     if not isinstance(value, dict):
         texts, other = _texts(value)
-        return ToolOutput(call_id, texts, other or media)
+        return ToolOutput(call_id, texts, other or entry.media)
     wrapper = None
     if len(value) == 1:
         [(key, inner)] = value.items()
         wrapper = (key, inner if isinstance(inner, str) else json.dumps(inner))
-    return ToolOutput(call_id, (json.dumps(value),), media, wrapper)
+    return ToolOutput(call_id, (json.dumps(value),), entry.media, wrapper)
 
 
 def _ids(items: list[Any]) -> set[str]:
@@ -144,74 +167,107 @@ def _ids(items: list[Any]) -> set[str]:
     return found
 
 
-def _chat(messages: list[dict[str, Any]]) -> Iterator[_Entry]:
-    for message in messages:
-        for call in message.get("tool_calls") or ():
-            if isinstance(call, dict):
-                yield "call", call.get("id"), None
-        if message.get("role") == "tool":
-            yield "output", message.get("tool_call_id"), message.get("content")
+# The turns of a conversation: calls, then the outputs that answer them.
+_Turn = tuple[list[_Call], list[_Output]]
 
 
-def _anthropic(blocks: list[dict[str, Any]]) -> Iterator[_Entry]:
-    for block in blocks:
-        if block["type"] == "tool_use":
-            yield "call", block.get("id"), None
-        else:
-            yield "output", block.get("tool_use_id"), block.get("content")
+def _by_name(turns: Iterable[_Turn]) -> Iterator[_Call | _Output]:
+    """Give an output without an ID the one of its call, if only one call can be meant.
 
-
-def _gemini(turns: list[dict[str, Any]]) -> Iterator[_Entry]:
-    """Read ``contents``. A response may leave out the ID that its call has.
-
-    Such a response is matched by function name, but only if the last turn with calls has a
-    single open call of that name. Anything else would be a guess and stays unlabelled.
+    That is the case when its turn has a single unanswered call and a single output without an
+    ID for that tool. Anything else would be a guess.
     """
-    waiting: dict[Any, list[Any]] = {}
-    for turn in turns:
-        parts = _blocks(turn.get("parts"))
+    for calls, outputs in turns:
+        yield from calls
+        answered = {output.call_id for output in outputs if output.call_id}
+        for output in outputs:
+            if output.call_id or not output.name:
+                yield output
+                continue
+            waiting = [c for c in calls if c.name == output.name and c.call_id not in answered]
+            alike = sum(not o.call_id and o.name == output.name for o in outputs)
+            yield (
+                replace(output, call_id=waiting[0].call_id)
+                if len(waiting) == alike == 1
+                else (output)
+            )
+
+
+def _chat_turns(messages: list[dict[str, Any]]) -> Iterator[_Turn]:
+    """OpenAI Chat Completions, and Ollama, which names the tool and may leave out the ID."""
+    turn: _Turn = ([], [])
+    for message in messages:
+        calls = [c for c in message.get("tool_calls") or () if isinstance(c, dict)]
+        if calls:
+            yield turn
+            turn = (
+                [_Call(c.get("id"), (_member(c, "function") or {}).get("name")) for c in calls],
+                [],
+            )
+        if message.get("role") == "tool":
+            tool = message.get("tool_name")
+            turn[1].append(_Output(message.get("tool_call_id"), message.get("content"), tool))
+    yield turn
+
+
+def _anthropic(blocks: list[dict[str, Any]]) -> Iterator[_Call | _Output]:
+    for block in blocks:
+        if block.get("type") == "tool_use":
+            yield _Call(block.get("id"))
+        elif block.get("type") == "tool_result":
+            yield _Output(block.get("tool_use_id"), block.get("content"))
+
+
+def _bedrock(blocks: list[dict[str, Any]]) -> Iterator[_Call | _Output]:
+    for block in blocks:
+        if call := _member(block, "toolUse"):
+            yield _Call(call.get("toolUseId"))
+        elif result := _member(block, "toolResult"):
+            parts = _blocks(result.get("content"))
+            texts = [
+                p["json"] if "json" in p else p["text"] for p in parts if {"json", "text"} & {*p}
+            ]
+            content = texts if len(texts) != 1 else texts[0]
+            if not isinstance(content, dict | str):
+                content = [t if isinstance(t, str) else json.dumps(t) for t in texts]
+            yield _Output(result.get("toolUseId"), content, media=len(texts) < len(parts))
+
+
+def _gemini_turns(contents: list[dict[str, Any]]) -> Iterator[_Turn]:
+    turn: _Turn = ([], [])
+    for content in contents:
+        parts = _blocks(content.get("parts"))
         calls = [c for p in parts if (c := _member(p, "functionCall", "function_call"))]
         if calls:
-            waiting = {}
-        for call in calls:
-            waiting.setdefault(call.get("name"), []).append(call.get("id"))
-            yield "call", call.get("id"), None
-        responses = [r for p in parts if (r := _member(p, "functionResponse", "function_response"))]
-        for response in responses:
-            if response.get("id") in (same_name := waiting.get(response.get("name"), [])):
-                same_name.remove(response.get("id"))
-        for response in responses:
-            call_id = response.get("id")
-            if not call_id:
-                same_name = waiting.get(response.get("name"), [])
-                unlabelled = sum(
-                    not r.get("id") and r.get("name") == response.get("name") for r in responses
-                )
-                call_id = same_name.pop() if len(same_name) == unlabelled == 1 else None
-            content = response.get("response")
-            yield "output", call_id, _WithMedia(content) if response.get("parts") else content
+            yield turn
+            turn = ([_Call(c.get("id"), c.get("name")) for c in calls], [])
+        for part in parts:
+            if answer := _member(part, "functionResponse", "function_response"):
+                sent, media = answer.get("response"), bool(answer.get("parts"))
+                turn[1].append(_Output(answer.get("id"), sent, answer.get("name"), media))
+    yield turn
 
 
 def _member(part: dict[str, Any], *names: str) -> dict[str, Any] | None:
     return next((part[name] for name in names if isinstance(part.get(name), dict)), None)
 
 
-def _responses(items: list[dict[str, Any]]) -> Iterator[_Entry]:
+def _responses(items: list[dict[str, Any]]) -> Iterator[_Call | _Output]:
     for item in items:
         if item.get("type") in ("function_call", "custom_tool_call"):
-            yield "call", item.get("call_id") or item.get("id"), None
+            yield _Call(item.get("call_id") or item.get("id"))
         elif item.get("type") == "function_result":  # Gemini Interactions
-            yield "output", item.get("call_id"), item.get("result")
+            yield _Output(item.get("call_id"), item.get("result"))
         elif item.get("type") in ("function_call_output", "custom_tool_call_output"):
-            yield "output", item.get("call_id"), item.get("output")
+            yield _Output(item.get("call_id"), item.get("output"))
 
 
-def _normalized(body: dict[str, Any]) -> Iterator[_Entry]:
+def _normalized(body: dict[str, Any]) -> Iterator[_Call | _Output]:
     for call_id in body.get("tool_calls") or ():
-        yield "call", call_id, None
+        yield _Call(call_id)
     for output in body["tool_outputs"]:
         if isinstance(output, dict):
-            yield "output", output.get("call_id"), output.get("content")
+            yield _Output(output.get("call_id"), output.get("content"))
 
 
 def _blocks(content: Any) -> list[dict[str, Any]]:

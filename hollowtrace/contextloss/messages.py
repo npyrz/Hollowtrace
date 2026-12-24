@@ -209,7 +209,8 @@ def unlabelled_outputs(where: Mapping[str, Any], count: int) -> Problem:
     return Problem(
         "unlabelled-output",
         f"The request has {plural(count, 'tool output')} without a tool-call ID",
-        "Send the tool-call ID with every tool output so results can be told apart.",
+        "Send the tool-call ID with every tool output so results can be told apart. Where the API "
+        "has no IDs, record each result with the name of its tool.",
         where,
     )
 

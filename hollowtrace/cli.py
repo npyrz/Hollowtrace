@@ -269,7 +269,11 @@ def _check_pair(options: argparse.Namespace, policy: ContextPolicy) -> Report:
                 f"the request has {len(call_ids)} tool outputs, so choose one with --call-id"
             )
         call_id = call_ids[0] if call_ids else "call"
-    recorder.tool_result(call_id, _read_json(options.result), tool=options.result.stem)
+    tool = options.result.stem
+    names = {name for name, _ in view.loose_outputs if name} if view and not call_ids else set()
+    if len(names) == 1:  # no IDs, as with Ollama, so the name has to match
+        [tool] = names
+    recorder.tool_result(call_id, _read_json(options.result), tool=tool)
     recorder.request(body)
     # Only one result was given, so the request's other outputs are out of scope here.
     return recorder.check(replace(policy, ignore_uncaptured=True), target=options.request.name)

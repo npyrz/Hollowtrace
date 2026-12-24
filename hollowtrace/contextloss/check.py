@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from hollowtrace.contextloss import messages
@@ -26,6 +26,7 @@ CHECK_NAME = "contextloss"
 
 @dataclass(slots=True)
 class _Request:
+    trace_id: str
     index: int
     order: int
     view: RequestView | None
@@ -136,6 +137,9 @@ def _check_trace(
                 raw = raw if parsed is None else parsed
             calls.append(_Call(trace_id, call_id, order, where["tool"], raw, canonical(raw)))
 
+    names = [_Candidate(call_id, e.tool, order) for call_id, [(order, e), *_] in results.items()]
+    names += [_Candidate(call_id, e.tool, 0) for call_id, e in failed.items()]
+    _name_loose_outputs(requests, names, calls, policy, out)
     known = set(results) | set(failed)
     _report_uncaptured(trace_id, requests, known, policy, out)
     for call_id, event in failed.items():
@@ -154,13 +158,87 @@ def _open_request(event: Event, order: int, index: int, out: _Results) -> _Reque
     where = {"trace_id": event.trace_id, "request": index}
     if event.payload is None:
         out.errors.append(messages.unavailable(where, "request", event.unavailable))
-        return _Request(index, order, None)
+        return _Request(event.trace_id, index, order, None)
     view = read_request(event.value())
     if view is None:
         out.errors.append(messages.unrecognized_request(where))
-    elif view.unlabelled_outputs:
-        out.errors.append(messages.unlabelled_outputs(where, view.unlabelled_outputs))
-    return _Request(index, order, view)
+    return _Request(event.trace_id, index, order, view)
+
+
+@dataclass(frozen=True, slots=True)
+class _Candidate:
+    """A recorded call that an output without an ID may belong to."""
+
+    call_id: str
+    tool: str | None
+    order: int
+
+
+def _name_loose_outputs(
+    requests: Sequence[_Request],
+    recorded: Sequence[_Candidate],
+    calls: Sequence[_Call],
+    policy: ContextPolicy,
+    out: _Results,
+) -> None:
+    """Find the recorded result behind each output that has a tool name but no call ID.
+
+    What arrived intact is matched by its content. If one result and one output of a tool are
+    left, they belong together. With more of them left, nothing is claimed.
+    """
+    results = {call.call_id: call for call in calls}
+    for request in requests:
+        view = request.view
+        if view is None or not (view.loose_outputs or view.loose_calls):
+            continue
+        labelled = list(view.outputs)
+        mentioned, unclear = set(view.call_ids), set(view.unread_ids)
+        nameless = [entry for entry in view.loose_outputs if entry[0] is None]
+        for tool in dict.fromkeys([t for t, _ in view.loose_outputs if t] + [*view.loose_calls]):
+            sent = [output for name, output in view.loose_outputs if name == tool]
+            missing = view.loose_calls.get(tool, 0) - len(sent)
+            taken = {output.call_id for output in labelled}
+            waiting = {
+                c.call_id: results.get(c.call_id)
+                for c in recorded
+                if c.tool == tool and c.order < request.order and c.call_id not in taken
+            }
+            left = []
+            for output in sent:
+                same = next((i for i, c in waiting.items() if c and _is_intact(c, output)), None)
+                if same is None:
+                    left.append(output)
+                else:
+                    del waiting[same]
+                    labelled.append(replace(output, call_id=same))
+            only_failed = not any(waiting.values())
+            if len(left) == len(waiting) == 1 or (only_failed and len(left) <= len(waiting)):
+                pairs = list(zip(left, waiting, strict=False))
+                labelled += [replace(output, call_id=call_id) for output, call_id in pairs]
+                for _, call_id in pairs:
+                    del waiting[call_id]
+            elif left and (waiting or not policy.ignore_uncaptured):
+                nameless += [(tool, output) for output in left]
+                continue
+            if missing >= len(waiting):
+                mentioned |= waiting.keys()
+            elif missing > 0:
+                unclear |= waiting.keys()
+        request.view = replace(
+            view,
+            outputs=tuple(labelled),
+            call_ids=frozenset(mentioned),
+            loose_outputs=tuple(nameless),
+            unread_ids=frozenset(unclear),
+        )
+        if nameless:
+            where = {"trace_id": request.trace_id, "request": request.index}
+            out.errors.append(messages.unlabelled_outputs(where, len(nameless)))
+
+
+def _is_intact(call: _Call, output: ToolOutput) -> bool:
+    value, _ = _read_parts(call.raw, output.parts_for(call.raw))
+    return canonical(value) == call.text
 
 
 def _report_uncaptured(
@@ -242,7 +320,7 @@ def _check_call(
                 out.errors.append(messages.unread_call({**call.where, "request": request.index}))
             delivered = unread = True
             continue
-        if not outputs and request.view.unlabelled_outputs:
+        if not outputs and request.view.loose_outputs:
             delivered = True  # one of them may be this result, and the error is already reported
             continue
         if outputs:
@@ -283,7 +361,7 @@ def _concerns(call: _Call, view: RequestView | None) -> bool:
     """Whether a request mentions this call, or cannot be read well enough to rule it out."""
     return (
         view is None
-        or view.unlabelled_outputs > 0
+        or bool(view.loose_outputs)
         or call.call_id in view.call_ids
         or call.call_id in view.unread_ids
         or any(output.call_id == call.call_id for output in view.outputs)

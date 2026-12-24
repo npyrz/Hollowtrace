@@ -41,12 +41,14 @@ hollowtrace = "hollowtrace.pytest_plugin"
 [project.optional-dependencies]
 dev = [
     "anthropic>=2.25",
+    "boto3>=1.45",
     "build>=1.2",
     "google-genai>=3.12",
     "hatch-fancy-pypi-readme>=25.1",
     "hatchling>=1.27",
     "jsonschema>=4.23",
     "mypy>=1.15",
+    "ollama>=0.6.5",
     "openai>=3.76",
     "pytest>=8.3",
     "ruff>=0.11",
