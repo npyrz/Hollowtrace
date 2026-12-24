@@ -3,6 +3,14 @@
 Hollowtrace follows [semantic versioning](https://semver.org). Before 1.0, a minor version can change
 the Python API. The JSON report has its own `schema_version`.
 
+## Unreleased
+
+### Added
+
+- A `context_recorder` fixture for pytest. A test that uses it fails by itself if a tool result did not
+  arrive intact or the check could not finish. `@pytest.mark.context_policy` and the
+  `hollowtrace_config` setting choose the policy.
+
 ## 0.1.1 (2026-12-24)
 
 ### Added

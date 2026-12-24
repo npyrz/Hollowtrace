@@ -86,8 +86,9 @@ def test_the_integration_guide_runs(tmp_path: Path) -> None:
 
 def test_the_policy_examples_are_valid(tmp_path: Path) -> None:
     blocks = re.findall(r"^```toml\n(.*?)^```", INTEGRATION, flags=re.DOTALL | re.MULTILINE)
-    assert len(blocks) == 2
-    for number, block in enumerate(blocks):
+    policies = [block for block in blocks if "[contextloss" in block]
+    assert len(policies) == 2
+    for number, block in enumerate(policies):
         file = tmp_path / f"{number}.toml"
         file.write_text(block, encoding="utf-8")
         assert load_policy(file).keys
