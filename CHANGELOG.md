@@ -3,6 +3,17 @@
 Hollowtrace follows [semantic versioning](https://semver.org). Before 1.0, a minor version can change
 the Python API. The JSON report has its own `schema_version`.
 
+## Unreleased
+
+### Added
+
+- `hollowtrace codex`, `hollowtrace antigravity` and `hollowtrace opencode` check your MCP server with these agents,
+  without any code, as `hollowtrace claude` does. For OpenCode, they compare the request to the model. For Codex, what
+  the script of the model received and whether Codex cut what it printed. For Antigravity, what it received from the
+  tool, because it does not show its requests.
+- [Connect your own agent](docs/your-agent.md) has the steps for an agent of your own, also in another language or
+  already deployed.
+
 ## 0.3.0 (2026-12-24)
 
 ### Added

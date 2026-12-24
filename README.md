@@ -138,7 +138,8 @@ def list_orders(region: str) -> list[dict]: ...
 ```
 
 [`examples/openai_agent`](examples/openai_agent) is a complete check with the OpenAI SDK that runs
-offline. The [integration guide](docs/integration.md) covers Anthropic, Gemini, Bedrock, Ollama,
+offline. [Connect your own agent](docs/your-agent.md) has the steps for yours. The
+[integration guide](docs/integration.md) covers Anthropic, Gemini, Bedrock, Ollama,
 LangChain, async clients, threads, other providers and rules for data that you drop on purpose.
 
 ### With a real model
@@ -153,6 +154,9 @@ hollowtrace claude "How many orders are open?" --mcp shop
 It compares what the server returned with what the model received, for example when a result was too large.
 It cannot see rows that get lost inside the server. [The guide](docs/integration.md#with-one-command) says
 which tools Claude may use and what else to know.
+
+There are commands for `codex`, `antigravity` and `opencode` too. Not every agent shows what its model
+received. [This table](docs/integration.md#how-far-each-one-can-see) says what clean means for each.
 
 To find a loss inside the server, record the raw result there. We gave Claude Code a shop tool that
 returns 60 orders, and put a row limit of 20 between the tool and the model:
@@ -184,7 +188,7 @@ Recorded on 2026-12-24 with Claude Code 2.1.358.
 The right answer is 60 orders, 8 of them refunded. Nothing told the model that 40 were missing, so its
 answer sounds as sure as a correct one. [`examples/claude_code`](examples/claude_code) has the recording
 and the check. You can run it with a Claude subscription, without an API key. For Codex and Antigravity,
-[`examples/coding_agents`](examples/coding_agents) checks what they received from your tool.
+[`examples/coding_agents`](examples/coding_agents) does the same with what they received from your tool.
 
 ### What it reports
 
@@ -567,8 +571,8 @@ a real backup, deletes, reopens the store and probes again after every event.
 
 ## Privacy
 
-Everything stays on your machine, except that `hollowtrace claude` starts your Claude Code, which talks to its
-model as usual. There is no telemetry. Reports, errors and logs name fields,
+Everything stays on your machine, except that `hollowtrace claude`, `codex`, `antigravity` and `opencode` start
+your own agent, which talks to its model as usual. There is no telemetry. Reports, errors and logs name fields,
 counts and positions, never values. `--show-keys` adds record keys such as order numbers. Traces are
 kept in memory, and saving one needs `include_raw_values=True`, because it contains your prompts and
 tool results. [What a report reveals](docs/privacy.md) lists the metadata that stays visible.
@@ -593,6 +597,7 @@ These numbers belong to their authors and the systems they tested.
 
 | | |
 | --- | --- |
+| [Connect your own agent](docs/your-agent.md) | The steps for a complete check, also for other languages and deployed agents |
 | [Integration guide](docs/integration.md) | Connect ContextLoss to an SDK, allow intended changes, find the stage that lost data |
 | [Store guide](docs/memory-stores.md) | Connect GhostMemory to a store, all scenarios, common mistakes |
 | [Reports](docs/reports.md) | JSON format, exit codes and every finding code |
