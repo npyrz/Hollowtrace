@@ -1,4 +1,4 @@
-"""Find an MCP server in the files where Claude Code keeps them, and ask it for its tools."""
+"""An MCP server: how it is started, and which tools it has."""
 
 from __future__ import annotations
 
@@ -7,13 +7,13 @@ import os
 import re
 import subprocess
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from hollowtrace import __version__
-from hollowtrace.claude_code.proxy import kill, pipes, start, stop
+from hollowtrace.agents.proxy import kill, pipes, start, stop
 
 _VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
@@ -35,11 +35,12 @@ class Server:
     args: tuple[str, ...] = field(default=(), repr=False)
     env: Mapping[str, str] = field(default_factory=dict, repr=False)
     source: str = "the command line"
+    cwd: str | None = None
 
     def spec(self) -> dict[str, Any]:
         here = str(Path.cwd())
         env = {"CLAUDE_PROJECT_DIR": here, **self.env}
-        return {"command": self.command, "args": [*self.args], "env": env, "cwd": here}
+        return {"command": self.command, "args": [*self.args], "env": env, "cwd": self.cwd or here}
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,31 +49,7 @@ class Tool:
     read_only: bool
 
 
-def find_server(name: str) -> Server:
-    """Look for a server where Claude Code keeps them: for this folder, then for this user."""
-    home = os.environ.get("CLAUDE_CONFIG_DIR")
-    user = _read_json((Path(home) if home else Path.home()) / ".claude.json")
-    here = [
-        _table(settings, "mcpServers")
-        for project, settings in _table(user, "projects").items()
-        if Path(project) == Path.cwd()
-    ]
-    shared = _table(_read_json(Path.cwd() / ".mcp.json"), "mcpServers")
-    places = [*((servers, ".claude.json") for servers in here), (shared, ".mcp.json")]
-    known: set[str] = set()
-    for servers, file in [*places, (_table(user, "mcpServers"), ".claude.json")]:
-        known |= servers.keys()
-        if name in servers:
-            return _read_server(name, servers[name], file)
-    there = f"Known here: {', '.join(sorted(known))}." if known else "None is configured here."
-    raise SetupError(
-        f"Claude Code has no MCP server called {name} for this folder",
-        f"{there} Run this in the root folder of your project, or give the command that starts "
-        "the server at the end, as in -- python server.py",
-    )
-
-
-def _read_json(file: Path) -> Any:
+def read_json(file: Path) -> Any:
     try:
         return json.loads(file.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -83,31 +60,56 @@ def _read_json(file: Path) -> Any:
         ) from None
 
 
-def _table(value: Any, name: str) -> dict[str, Any]:
+def table(value: Any, name: str) -> dict[str, Any]:
     member = value.get(name) if isinstance(value, dict) else None
     return member if isinstance(member, dict) else {}
 
 
-def _read_server(name: str, entry: Any, file: str) -> Server:
+def read_server(agent: str, name: str, entry: Any, file: str) -> Server:
+    """An entry in the form that most agents use: command, args, env and cwd."""
     command = entry.get("command") if isinstance(entry, dict) else None
     if not isinstance(command, str):
-        raise SetupError(
-            f"The MCP server {name} is not started by a command",
-            "Only servers that Claude Code starts itself can be checked, not those behind a URL.",
-        )
-    args, env = entry.get("args") or [], entry.get("env") or {}
-    if not isinstance(args, list) or not isinstance(env, dict):
-        raise SetupError(f"The settings of {name} cannot be read", "Repair its args or env.")
+        raise not_a_command(agent, name)
+    args, env, cwd = entry.get("args") or [], entry.get("env") or {}, entry.get("cwd")
+    if not isinstance(args, list) or not isinstance(env, dict) or not isinstance(cwd, str | None):
+        raise unreadable(name)
     return Server(
         name,
-        _expand(command),
-        tuple(_expand(str(arg)) for arg in args),
-        {str(key): _expand(str(value)) for key, value in env.items()},
+        command,
+        tuple(map(str, args)),
+        {str(key): str(value) for key, value in env.items()},
         file,
+        str(Path.cwd() / cwd) if cwd else None,
     )
 
 
-def _expand(text: str) -> str:
+def not_a_command(agent: str, name: str) -> SetupError:
+    return SetupError(
+        f"The MCP server {name} is not started by a command",
+        f"Only servers that {agent} starts itself can be checked, not those behind a URL.",
+    )
+
+
+def unreadable(name: str) -> SetupError:
+    return SetupError(f"The settings of {name} cannot be read", "Repair its args or env.")
+
+
+def pick(agent: str, name: str, places: Sequence[tuple[Mapping[str, Any], str]]) -> tuple[Any, str]:
+    """The entry of a server, and the file it is in. The first place that has it wins."""
+    known: set[str] = set()
+    for servers, file in places:
+        known |= servers.keys()
+        if name in servers:
+            return servers[name], file
+    there = f"Known here: {', '.join(sorted(known))}." if known else "None is configured here."
+    raise SetupError(
+        f"{agent} has no MCP server called {name} for this folder",
+        f"{there} Run this in the root folder of your project, or give the command that starts "
+        "the server at the end, as in -- python server.py",
+    )
+
+
+def expand(text: str) -> str:
     """Fill in ``${NAME}`` and ``${NAME:-default}``.
 
     Claude Code passes a name that is not set on as it is. Here that is an error.
@@ -122,6 +124,20 @@ def _expand(text: str) -> str:
         return found
 
     return _VARIABLE.sub(value, text)
+
+
+def allowed_tools(tools: Sequence[Tool], chosen: Sequence[str], who: str) -> list[str]:
+    """The tools that the model may use: the ones that were named, or those that only read."""
+    names = [tool.name for tool in tools]
+    has = f"It has: {', '.join(names) or 'none'}."
+    if unknown := [name for name in chosen if name not in names]:
+        raise SetupError(f"The MCP server has no tool called {', '.join(unknown)}", has)
+    if allowed := [*chosen] or [tool.name for tool in tools if tool.read_only]:
+        return allowed
+    raise SetupError(
+        f"The MCP server marks no tool as read-only, so {who} may use none of them",
+        f"Name each tool that {who} may really run, with --tool NAME. {has}",
+    )
 
 
 def list_tools(server: Server, timeout: float = 60) -> list[Tool]:
