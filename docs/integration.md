@@ -328,13 +328,14 @@ hollowtrace opencode "How many orders are open?" --tool list_orders -- python se
 
 **Codex** lets the model write a script that calls your tool. The model then reads only what the script prints.
 
-- If the script prints the whole result and Codex cuts it, that is a loss. It happens at about 10,000 tokens, or at
-  about 12,000 if the model asks for more.
+- If the script prints the whole result and Codex cuts it, that is a loss. In our runs that happened at about
+  10,000 tokens, or 12,000 if the model asked for more.
 - If the script prints less, such as a count, or asks for a lower limit, that is a choice of the model. The run is
   clean, with the note `script-chose`.
 - If Codex cuts something else that the script printed, nobody can say what was in it. The run is incomplete.
 - The command reads a recording that Codex writes when `CODEX_ROLLOUT_TRACE_ROOT` is set. OpenAI does not
-  document it, so a new version can change it. The run is then incomplete.
+  document it, so a new version can change it. If the format changes, the run is incomplete. If only the words that
+  mark a cut change, a cut can look like a choice of the script. So look twice at `script-chose` after an update.
 
 **Antigravity** saves a large result to a file and gives the model only the path. That is reported as a loss.
 Outside of this check, the model may open the file, in parts.

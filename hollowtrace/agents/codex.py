@@ -2,7 +2,7 @@
 
 In Codex, the model writes a script that calls the tool, and reads what the script prints. So there
 are two steps. The script must receive the whole result, and Codex must not cut what it prints.
-If the script itself prints less, that is a choice of the model and no loss.
+If the script itself prints less, or sets a low limit, that is a choice of the model and no loss.
 """
 
 from __future__ import annotations
@@ -215,7 +215,8 @@ def _read(
         Note(
             "script-chose",
             "A script that the model wrote received the whole result, and gave the model something "
-            "else, such as a part or a count. That was its choice, so it is not a loss",
+            "else, such as a count, or the model asked for less output. That was its choice, so it "
+            "is not a loss",
             {"tool": tool},
         )
         for tool in dict.fromkeys(picked)

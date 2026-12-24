@@ -171,7 +171,7 @@ Any of these makes the run `incomplete`.
 | Code | Meaning |
 | --- | --- |
 | `reordered` | Records arrived in a different order |
-| `script-chose` | Only for `hollowtrace codex`. A script that the model wrote received the whole result and gave the model something else |
+| `script-chose` | Only for `hollowtrace codex`. A script that the model wrote received the whole result and gave the model something else, or the model asked for less output |
 | `request-not-visible` | Only for `hollowtrace antigravity`. The report calls something a request that Antigravity received one step before |
 | `direct-tool-calls` | Only for `hollowtrace opencode`. The model called the tools directly and not in a script |
 | `duplicate-keys` | Several records share a key and were paired by value |
