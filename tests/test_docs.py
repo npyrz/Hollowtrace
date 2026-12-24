@@ -24,6 +24,8 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 INTEGRATION = (ROOT / "docs" / "integration.md").read_text(encoding="utf-8")
 REPORTS = (ROOT / "docs" / "reports.md").read_text(encoding="utf-8")
 
+FACTS = ("--fact", "order=A-1042", "--fact", "call=call me")
+
 
 def cli(folder: Path, *arguments: str) -> tuple[int, dict[str, Any]]:
     command = [sys.executable, "-m", "hollowtrace", *arguments, "--json"]
@@ -51,6 +53,8 @@ def test_the_readme_checks_fail_as_shown(tmp_path: Path) -> None:
     assert (exit_code, codes(report)) == (1, [("missing-record", 60)])
     exit_code, report = cli(tmp_path, "contextloss", "check_refund.py:run")
     assert (exit_code, codes(report)) == (1, [("missing-argument", 1)])
+    exit_code, report = cli(tmp_path, "contextloss", "check_summary.py:run", *FACTS)
+    assert (exit_code, codes(report)) == (1, [("missing-fact", 2)])
     backup = ("--scenario", "backup-restore")
     exit_code, report = cli(tmp_path, "ghostmemory", "check_memory.py:Store", *backup)
     assert (exit_code, codes(report)) == (1, [("memory-revived", 1)])
@@ -64,6 +68,10 @@ def test_the_readme_fixes_work(tmp_path: Path) -> None:
     (tmp_path / "check_refund.py").write_text(snippets(fixed)["check_refund.py"], encoding="utf-8")
     exit_code, report = cli(tmp_path, "contextloss", "check_refund.py:run")
     assert (exit_code, report["status"]) == (0, "clean")
+    kept = README.replace("asked about a delivery", "asked us to call me about A-1042")
+    assert kept != README
+    (tmp_path / "check_summary.py").write_text(snippets(kept)["check_summary.py"], encoding="utf-8")
+    assert cli(tmp_path, "contextloss", "check_summary.py:run", *FACTS)[0] == 0
     workflow = re.search(r"^```yaml\n(.*?)^```", README, flags=re.DOTALL | re.MULTILINE)
     assert workflow
     commands = re.findall(r"run: hollowtrace (.+)", workflow[1])
@@ -96,12 +104,12 @@ def test_the_integration_guide_runs(tmp_path: Path) -> None:
 def test_the_policy_examples_are_valid(tmp_path: Path) -> None:
     blocks = re.findall(r"^```toml\n(.*?)^```", INTEGRATION, flags=re.DOTALL | re.MULTILINE)
     policies = [block for block in blocks if "[contextloss" in block]
-    assert len(policies) == 3
+    assert len(policies) == 4
     for number, block in enumerate(policies):
         file = tmp_path / f"{number}.toml"
         file.write_text(block, encoding="utf-8")
         policy = load_policy(file)
-        assert policy.keys or policy.allow
+        assert policy.keys or policy.allow or policy.facts
 
 
 def test_the_report_example_is_a_real_report(tmp_path: Path) -> None:

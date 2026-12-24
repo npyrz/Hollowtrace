@@ -16,6 +16,7 @@ from hollowtrace.contextloss import messages
 from hollowtrace.contextloss.arguments import Received, compare_arguments
 from hollowtrace.contextloss.decode import Decoded, decode, parse_container
 from hollowtrace.contextloss.diff import Ambiguity, Comparison, Difference, canonical, compare
+from hollowtrace.contextloss.facts import Outcome, check_history
 from hollowtrace.contextloss.paths import Item, Path, generalize, innermost_key, show
 from hollowtrace.contextloss.policy import Allow, ContextPolicy
 from hollowtrace.contextloss.requests import (
@@ -38,6 +39,7 @@ class _Request:
     index: int
     order: int
     view: RequestView | None
+    body: Any = None  # only kept if there are facts to look for
 
     @property
     def label(self) -> str:
@@ -77,6 +79,7 @@ class _Results:
     calls: list[dict[str, Any]] = field(default_factory=list)
     compared: int = 0
     arguments: int = 0  # calls whose arguments were compared
+    facts: list[tuple[str, Outcome]] = field(default_factory=list)  # with their trace
     rule_uses: dict[int, int] = field(default_factory=lambda: defaultdict(int))
 
 
@@ -95,7 +98,8 @@ def check_events(
         except RecursionError:
             out.errors.append(messages.nested_too_deeply({"trace_id": trace_id}))
 
-    if out.compared == 0 and not out.errors:
+    facts = _judge_facts(policy, out)
+    if out.compared == 0 and not facts and not out.errors:
         out.errors.append(messages.nothing_compared())
     out.notes += [
         messages.unused_rule(rule.label())
@@ -113,6 +117,7 @@ def check_events(
             "calls": out.calls,
             "comparisons": out.compared,
             "arguments_compared": out.arguments,
+            "facts_checked": facts,
         },
     )
 
@@ -128,7 +133,10 @@ def _check_trace(
     replies: list[tuple[int, Sequence[SeenCall]]] = []
     for order, event in observed:
         if event.kind == "request":
-            requests.append(_open_request(event, order, len(requests) + 1, out))
+            request = _open_request(event, order, len(requests) + 1, out)
+            if policy.facts and request.view is not None:
+                request.body = event.value()
+            requests.append(request)
         elif event.kind == "tool_run":
             runs.append((order, event))
         elif event.kind == "reply":
@@ -142,6 +150,13 @@ def _check_trace(
             stages[event.call_id].append((order, event))
         else:
             failed[event.call_id] = event
+
+    if policy.facts:
+        bodies = [(r.index, r.body, r.view.history_on_server) for r in requests if r.view]
+        wanted = {fact.name: fact.wanted for fact in policy.facts}
+        outcomes, beside = check_history(bodies, wanted)
+        out.facts += [(trace_id, outcome) for outcome in outcomes]
+        out.notes += [messages.beside({"trace_id": trace_id, "request": n}) for n in beside]
 
     unclear = _name_runs(trace_id, runs, requests, replies, results, stages, failed, policy, out)
     calls: list[_Call] = []
@@ -173,6 +188,27 @@ def _check_trace(
             out.calls.append({**call.where, "status": "failed"})
         else:
             _check_call(call, stages[call.call_id], requests, calls, policy, out)
+
+
+def _judge_facts(policy: ContextPolicy, out: _Results) -> int:
+    """Report each fact over all conversations. Returns how many of them were really tested."""
+    tested = 0
+    lost: dict[tuple[str, int, tuple[int, ...]], list[str]] = defaultdict(list)
+    for fact in policy.facts:
+        found = [(trace_id, o) for trace_id, o in out.facts if o.fact == fact.name and o.seen]
+        for trace_id, outcome in found:
+            if outcome.lost:  # facts that went away together are one finding
+                lost[trace_id, outcome.last_seen, outcome.lost].append(fact.name)
+        unreadable = [(trace_id, o) for trace_id, o in found if o.unreadable and not o.lost]
+        out.errors += [messages.unreadable_history(t, outcome) for t, outcome in unreadable]
+        if any(outcome.tested for _, outcome in found):
+            tested += 1
+        elif not found:
+            out.errors.append(messages.fact_not_observed(fact.name))
+        elif not unreadable:
+            out.errors.append(messages.shortening_not_observed(fact.name))
+    out.findings += [messages.missing_facts(*place, names) for place, names in lost.items()]
+    return tested
 
 
 def _open_request(event: Event, order: int, index: int, out: _Results) -> _Request:

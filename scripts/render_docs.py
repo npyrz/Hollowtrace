@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import textwrap
@@ -58,7 +59,7 @@ def snippet_output(markdown: str, command: str) -> str:
     with outside() as folder:
         for name, code in snippets(markdown).items():
             (folder / name).write_text(code, encoding="utf-8")
-        output = hollowtrace(*command.split()[1:], cwd=folder, expect=1).strip()
+        output = hollowtrace(*shlex.split(command)[1:], cwd=folder, expect=1).strip()
     return f"```text\n$ {command}\n{output}\n```"
 
 
@@ -263,12 +264,16 @@ def _mem0_image(results: Results, theme: drawing.Theme) -> tuple[str, str]:
 def sections(readme: str, results: Results, drawn: dict[str, tuple[str, str]]) -> dict[str, str]:
     orders = "hollowtrace contextloss check_orders.py:run"
     refund = "hollowtrace contextloss check_refund.py:run"
+    summary = (
+        'hollowtrace contextloss check_summary.py:run --fact order=A-1042 --fact "call=call me"'
+    )
     store = "hollowtrace ghostmemory check_memory.py:Store --scenario backup-restore"
     return {
         "demo-contextloss": _image("demo-contextloss.svg", drawn),
         "demo-ghostmemory": _image("demo-ghostmemory.svg", drawn),
         "contextloss-output": snippet_output(readme, orders),
         "claude-output": claude_output(),
+        "summary-output": snippet_output(readme, summary),
         "actionloss-output": snippet_output(readme, refund),
         "ghostmemory-output": snippet_output(readme, store),
         "results-image": _themed("results", drawn),
