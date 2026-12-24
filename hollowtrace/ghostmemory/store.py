@@ -93,11 +93,12 @@ class CanRebuildIndex(Protocol):
 
 @runtime_checkable
 class CanSeparateUsers(Protocol):
-    """Needed for the ``shared-deletion`` scenario."""
+    """Needed for the ``shared-deletion`` and ``separate-users`` scenarios."""
 
     def for_user(self, user_id: str) -> MemoryStore:
         """Return this store as one user sees it. ``delete``, and ``reset`` if there is one,
-        must do what your application does for that user. Its ``close`` is never called."""
+        must do what your application does for that user. Its ``close`` is never called. Several
+        users are used in turns, so one call must not change what an earlier one returned."""
 
 
 @runtime_checkable

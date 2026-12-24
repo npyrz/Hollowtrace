@@ -660,6 +660,7 @@ def test_scenario_names_are_checked() -> None:
         "stale-cache",
         "outdated-index",
         "shared-deletion",
+        "separate-users",
     }
 
 
