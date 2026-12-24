@@ -496,9 +496,11 @@ From the first request that has a fact, every later request of the same conversa
 
 - **What counts as the same text:** upper and lower case, line breaks, typographic quotes and dashes, and
   Markdown emphasis make no difference. Whole words and numbers have to match, so `50` is not in `150` or `50.5`.
-  `1,850` and `1850` are two wordings.
+  `1,850` and `1850` are two wordings, and so are two ways to write a date.
 - **What is searched:** the system prompt, all messages, tool calls and tool results. Not the descriptions of
   tools, and not the model's thoughts.
+- **Keep facts out of a policy for the whole project.** A check whose conversation does not have them, or is not
+  shortened, is incomplete. Put them in the policy of the one check that runs that conversation.
 - **The meaning is not checked.** "Email is fine again, forget *never email*" still has the text. A summary in
   other words is reported as a loss until you add its wording.
 - **Which requests belong together:** those of one trace with the same tools or system prompt. A
