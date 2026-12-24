@@ -198,3 +198,17 @@ def test_an_old_gif_is_noticed(
     monkeypatch.setattr(render_docs, "GIF", old)
     assert render_docs.main() == 1
     assert "render_gif.py" in capsys.readouterr().out
+
+
+def test_the_steps_for_your_own_agent_work(tmp_path: Path) -> None:
+    page = (ROOT / "docs" / "your-agent.md").read_text(encoding="utf-8")
+    write(tmp_path, page)
+    exit_code, report = cli(tmp_path, "contextloss", "check_agent.py:run")
+    assert (exit_code, codes(report)) == (1, [("missing-record", 60)])
+    write(tmp_path, page, ("rows[:40]", "rows"))
+    assert cli(tmp_path, "contextloss", "check_agent.py:run")[0] == 0
+    pytest_run = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    done = subprocess.run(
+        [*pytest_run, "test_my_agent.py"], cwd=tmp_path, capture_output=True, check=False
+    )
+    assert done.returncode == 0, done.stdout
