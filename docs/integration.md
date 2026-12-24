@@ -3,7 +3,7 @@
 ContextLoss needs two snapshots of every tool call: the raw result, and the model request that
 follows it. This page shows where to take them.
 
-- [Record the raw result](#record-the-raw-result)
+- [Record the raw result](#record-the-raw-result): [with a wrapper](#with-a-wrapper), [by hand](#by-hand)
 - [Record the request](#record-the-request): [OpenAI](#openai), [Anthropic](#anthropic),
   [Gemini](#gemini), [Amazon Bedrock](#amazon-bedrock), [Ollama](#ollama), [other providers](#other-providers)
 - [LangChain and LangGraph](#langchain-and-langgraph)
@@ -17,14 +17,58 @@ follows it. This page shows where to take them.
 
 ## Record the raw result
 
-Call `recorder.tool_result` as early as you can, before anything filters or changes the value:
+### With a wrapper
+
+Wrap the function that does the work. It needs no call ID:
+
+```python
+# wrapped_check.py
+import json
+
+from hollowtrace import ContextRecorder
+
+
+def run(recorder: ContextRecorder) -> None:
+    @recorder.tool
+    def list_orders(region: str) -> list[dict]:
+        return [{"order_id": n, "region": region} for n in range(1, 101)]
+
+    function = {"name": "list_orders", "arguments": '{"region": "EU"}'}  # chosen by the model
+    content = json.dumps(list_orders(**json.loads(function["arguments"])))
+    messages = [
+        {"role": "assistant", "tool_calls": [{"id": "call_1", "function": function}]},
+        {"role": "tool", "tool_call_id": "call_1", "content": content},
+    ]
+    recorder.request({"messages": messages})
+```
+
+An existing function works too: `agent = Agent(tools=[recorder.tool(list_orders)])`. The wrapper keeps the
+name, the signature and `async`, returns what the function returns and lets exceptions through.
+
+The model's calls come back in the next request with their IDs, names and arguments, whether the
+reply was streamed or not. The check uses them to find the call that each run belongs to:
+
+- **The name** must be the one the model knows. If the function is called something else, use
+  `@recorder.tool(name="list_orders")`.
+- **The arguments** that the model gave must have reached the function under the same names. More of
+  them, such as a database session, do not matter.
+- **Identical calls** are told apart by their results. If two of them returned different data and
+  both arrived changed, nobody can say which is which, and the run is incomplete.
+- **If the provider keeps the history**, as with `previous_response_id`, the request has outputs
+  without calls. Pass each reply as well: `recorder.reply(response.model_dump())`. For a streamed one,
+  use the final response that the SDK puts together.
+
+### By hand
+
+If you have the call ID, or the wrapper cannot match your calls, use `recorder.tool_result`. Call it as
+early as you can, before anything filters or changes the value:
 
 ```python
 result = recorder.tool_result(call.id, list_orders(**arguments), tool="list_orders")
 ```
 
-It returns the value unchanged and copies it as JSON right away, so later changes to the same object
-do not matter. Pydantic models, dataclasses, dates, enums, UUIDs, decimals and sets are converted.
+It returns the value unchanged. Like the wrapper, it copies the value as JSON right away, so later
+changes to the same object do not matter. Pydantic models, dataclasses, dates, enums, UUIDs, decimals and sets are converted.
 For anything else pass `ContextRecorder(to_json=your_function)`.
 
 If a tool returned a value but the call then failed on its way to your application, say so with
@@ -154,7 +198,8 @@ that calls tools with a tool call.
 - **What it compares.** The result as the tool gave it to LangChain, and the messages as the model class
   got them. So it finds what middleware, reducers and your own nodes drop in between.
 - **What it does not see.** Rows that a tool leaves out itself, before it returns, and changes that the
-  model class makes when it builds the HTTP request. For the second, attach the
+  model class makes when it builds the HTTP request. For the first, wrap the function inside the tool
+  with [`recorder.tool`](#with-a-wrapper), under the tool's name and with its arguments. For the second, attach the
   [HTTP hook](#record-the-request) to the model and pass `ContextCallback(recorder, requests=False)`.
 - **Conversations** are told apart by LangGraph's `thread_id`. An open `recorder.trace(...)` block takes
   precedence.
@@ -335,6 +380,7 @@ reason and what to change. The usual ones:
 | --- | --- |
 | `not-delivered` | The request went through a client without the hook, or under another trace ID |
 | `uncaptured-result` | A tool result was sent that nobody recorded. Record it, or pass `--ignore-uncaptured` |
+| `unmatched-run` | A wrapped tool has another name or other arguments than the model's call. See [With a wrapper](#with-a-wrapper) |
 | `unrecognized-request` | The provider uses another format. Record the [neutral form](#other-providers) |
 | `unlabelled-output` | The provider sends no call IDs, and the tool name and content did not settle it. See [Ollama](#ollama) |
 | `ambiguous-call` | Two conversations share a trace ID, or a call ID was used twice |

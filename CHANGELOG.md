@@ -10,6 +10,8 @@ the Python API. The JSON report has its own `schema_version`.
 - A `context_recorder` fixture for pytest. A test that uses it fails by itself if a tool result did not
   arrive intact or the check could not finish. `@pytest.mark.context_policy` and the
   `hollowtrace_config` setting choose the policy.
+- `@recorder.tool` records a tool, sync or `async`, without its call ID. The check finds the call by its
+  name and arguments. `recorder.reply` helps where the provider keeps the history.
 - `hollowtrace.langchain.ContextCallback` records LangChain and LangGraph agents, for any model class and
   without changes to tools.
 - ContextLoss reads Bedrock Converse requests. `recorder.on_aws_request` connects it to `boto3`.

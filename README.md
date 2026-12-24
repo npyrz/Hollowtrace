@@ -122,6 +122,13 @@ http = DefaultHttpxClient(event_hooks={"request": [recorder.on_http_request]})
 client = OpenAI(http_client=http)
 ```
 
+Nor do you need the call IDs. Wrap your tools, and the check finds the call that each run belongs to:
+
+```python
+@recorder.tool
+def list_orders(region: str) -> list[dict]: ...
+```
+
 [`examples/openai_agent`](examples/openai_agent) is a complete check with the OpenAI SDK that runs
 offline. The [integration guide](docs/integration.md) covers Anthropic, Gemini, Bedrock, Ollama,
 LangChain, async clients, threads, other providers and rules for data that you drop on purpose.
