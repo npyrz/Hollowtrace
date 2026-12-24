@@ -223,17 +223,22 @@ class ContextRecorder:
         """
         try:
             path = str(request.url).partition("?")[0].rstrip("/")
+            if request.method != "POST" or path.endswith(_NOT_MODEL_REQUESTS):
+                return
             body = request.body
         except Exception as error:  # a broken recorder must not break the agent
             self._append(Event("request", self._trace_id(None), unavailable=_reading_failed(error)))
             return
-        if request.method == "POST" and not path.endswith(_NOT_MODEL_REQUESTS):
-            self._http_body(body)
+        self._http_body(body)
 
     def _http_body(self, body: Any) -> None:
         try:
             parsed = json.loads(body)
-        except (ValueError, TypeError, RecursionError):
+        except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
+            return  # not JSON, so not a model request
+        except (ValueError, RecursionError) as error:
+            # JSON beyond Python's limits. It may be a model request, so it must not go unnoticed.
+            self._append(Event("request", self._trace_id(None), unavailable=_reading_failed(error)))
             return
         if isinstance(parsed, dict) and any(key in parsed for key in _MODEL_REQUEST_KEYS):
             self.request(parsed)

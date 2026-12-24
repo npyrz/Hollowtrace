@@ -32,8 +32,9 @@ If a field name is sensitive in itself, do not publish the report.
 | Option | What it adds |
 | --- | --- |
 | `--show-keys` | The keys of affected records, and object keys that are otherwise hidden |
+| `--github-summary`, `--hollowtrace-github-summary` | Nothing new, but the page of a public repository's run is public. It holds [less than the log](integration.md#show-results-on-github) |
 | `--debug` | Full tracebacks on stderr. They can contain raw data |
-| `recorder.save(..., include_raw_values=True)` | A trace file with complete prompts and tool results. Keep it out of version control and CI artifacts |
+| `recorder.save(..., include_raw_values=True)` | A trace file with complete prompts, tool results and the arguments of wrapped tools. Keep it out of version control and CI artifacts |
 | `--keep-files` | The test store of a GhostMemory run. It only holds synthetic memories, unless your adapter adds something |
 
 Output that your own code prints goes to stderr unchanged, so that `--json` stays valid. Hollowtrace

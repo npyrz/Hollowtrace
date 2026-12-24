@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from hollowtrace.report import Finding, Problem, Report, plural
+from hollowtrace.terminal import printable
 
 VARIABLE = "GITHUB_STEP_SUMMARY"
 MOST_ROWS = 50  # GitHub drops the whole summary of a step above 1 MiB
@@ -57,7 +58,7 @@ def annotation(report: Report) -> str | None:
     """The command that shows a failed check next to the pull request, or None if it passed."""
     if report.ok:
         return None
-    lines = [f"{item.code}: {_said(item)[0]}" for item in _rows(report)]
+    lines = [f"{item.code}: {printable(_said(item)[0])}" for item in _rows(report)]
     if len(lines) > 10:
         lines[10:] = [f"and {len(lines) - 10} more"]
     properties = {"title": f"Hollowtrace, {_headline(report)}"}
@@ -115,7 +116,7 @@ def _repository_file(target: str) -> str | None:
 
 def _text(value: str) -> str:
     """One line for HTML. An empty line would end the table."""
-    line = " ".join(value.split())
+    line = " ".join(printable(value).split())
     return html.escape(line if len(line) <= 300 else f"{line[:299]}…")
 
 

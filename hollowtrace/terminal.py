@@ -20,6 +20,24 @@ _ASCII = {
 }  # fmt: skip
 
 
+def printable(text: str) -> str:
+    """One line without control characters.
+
+    Names and IDs come from a model or a trace file. They must not move the cursor, change the
+    window title or give a CI system a command. GitHub Actions runs ``##[name]`` anywhere in a
+    line, and ``::name::`` at the start of one.
+    """
+    line = "".join(
+        char
+        if char.isprintable()
+        else " "
+        if char.isspace()
+        else char.encode("unicode_escape").decode("ascii")
+        for char in text
+    )
+    return line.replace("##[", "# #[")
+
+
 @dataclass(frozen=True, slots=True)
 class Terminal:
     """How to print for one output stream."""
@@ -61,7 +79,10 @@ class Terminal:
     def labelled(self, label: str, text: str, *, indent: int = 4, column: int = 8) -> str:
         """A dim label followed by text that wraps under itself."""
         lead = indent + column
-        lines = textwrap.wrap(text, max(self.width - lead, 30), break_on_hyphens=False) or [""]
+        width = max(self.width - lead, 30)
+        lines = textwrap.wrap(printable(text), width, break_on_hyphens=False) or [""]
+        # Wrapping may put "::" at the start of a line, and spaces before it do not count.
+        lines = [f"\\{line}" if line.startswith("::") else line for line in lines]
         first = " " * indent + self.dim(f"{label:<{column}}") + lines[0]
         return "\n".join([first, *(" " * lead + line for line in lines[1:])])
 

@@ -12,6 +12,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from hollowtrace.terminal import printable
+
 SCHEMA_VERSION = 1
 
 EXIT_CLEAN = 0
@@ -118,7 +120,7 @@ class CheckFailed(AssertionError):
         lines = [f"{report.check} on {report.target}: {report.status}"]
         lines += [f"  [{f.code}] {f.message}" for f in report.findings]
         lines += [f"  [{e.code}] {e.message}" for e in report.errors]
-        super().__init__("\n".join(lines))
+        super().__init__("\n".join(printable(line) for line in lines))
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,7 +178,9 @@ class Report:
         }
 
     def to_json(self, *, show_keys: bool = False, indent: int | None = 2) -> str:
-        return json.dumps(self.to_dict(show_keys=show_keys), indent=indent)
+        text = json.dumps(self.to_dict(show_keys=show_keys), indent=indent)
+        # The same value, but no command for GitHub Actions. See printable().
+        return text.replace("##[", "#\\u0023[")
 
 
 def plural(count: int, singular: str, many: str | None = None) -> str:

@@ -25,7 +25,7 @@ example uses:
 The last one creates a schema for each scenario and drops it at the end. Tell it where the server is:
 
 ```console
-docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=test pgvector/pgvector:pg17
+docker run -d -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=test pgvector/pgvector:pg17
 export TEST_POSTGRES_URL=postgresql://postgres:test@localhost:5432/postgres
 ```
 
@@ -39,7 +39,6 @@ All checks pass as they are. To see them fail, change one line:
   exits with 1 and reports 60 missing records.
 - In `sqlite_memory/memory_store.py`, remove the call to `_apply_deletions()` in `__init__`. The
   check exits with 1 and reports that the deleted memory came back after the backup was restored.
-
 - In `chroma_memory/memory_store.py` or `mem0_memory/memory_store.py`, do the same.
 - In `pgvector_memory/memory_store.py`, let `_apply_deletions` delete by text and not by ID, as a store
   that removes duplicates might. The check exits with 1 and reports that another user lost a memory.

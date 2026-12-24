@@ -37,7 +37,7 @@ def decode(text: str) -> Decoded:
     """Decode a string that is expected to hold a JSON object or array."""
     try:
         return Decoded("json", json.loads(text), len(text))
-    except ValueError:
+    except ValueError:  # also for a number with more digits than Python reads
         pass
 
     literal = _python_literal(text)
@@ -133,7 +133,10 @@ def _value(text: str, at: int, emit: Any) -> int:
     number = _NUMBER.match(text, at)
     if not number or number.end() == len(text):
         raise _Stopped(len(text) if number else at)
-    emit(json.loads(number.group()))
+    try:
+        emit(json.loads(number.group()))
+    except ValueError:  # more digits than Python reads
+        raise _Stopped(at) from None
     return number.end()
 
 
