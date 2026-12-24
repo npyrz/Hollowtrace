@@ -388,6 +388,46 @@ class TestTurns:
         report = recorder.check()
         assert (report.status, report.notes) == ("clean", ())
 
+    @pytest.mark.parametrize("history", ["paired", "all"])
+    @pytest.mark.parametrize(
+        "continues",
+        [
+            {"thread": {"type": "continue", "previous_message_id": "msg_1"}},
+            {"previous_message_id": "msg_1"},
+        ],
+    )
+    def test_an_anthropic_thread_sends_only_new_messages(
+        self, continues: dict[str, Any], history: Any
+    ) -> None:
+        block = {"type": "tool_result", "tool_use_id": "c1", "content": json.dumps(ROWS)}
+        recorder = ContextRecorder()
+        recorder.tool_result("c1", ROWS, tool="t")
+        recorder.request({"messages": [{"role": "user", "content": [block]}], **continues})
+        recorder.request({"messages": [{"role": "user", "content": "And now?"}], **continues})
+        report = recorder.check(ContextPolicy(history=history))
+        assert (report.status, report.notes) == ("clean", ())
+
+    @pytest.mark.parametrize(
+        "complete",
+        [
+            {"thread": {"type": "create"}},
+            {"thread": "continue"},
+            {"diagnostics": {"previous_message_id": "msg_1"}},
+        ],
+    )
+    def test_a_complete_anthropic_request_must_still_carry_the_result(
+        self, complete: dict[str, Any]
+    ) -> None:
+        call = {"type": "tool_use", "id": "c1", "name": "t", "input": {}}
+        block = {"type": "tool_result", "tool_use_id": "c1", "content": json.dumps(ROWS)}
+        asked = {"role": "assistant", "content": [call]}
+        recorder = ContextRecorder()
+        recorder.tool_result("c1", ROWS, tool="t")
+        sent = {"role": "user", "content": [block]}
+        recorder.request({"messages": [asked, sent], **complete})
+        recorder.request({"messages": [asked], **complete})
+        assert codes(recorder.check()) == [("missing-result", "$", 1)]
+
     def test_a_result_the_provider_never_saw_is_still_a_loss(self) -> None:
         recorder = ContextRecorder()
         recorder.tool_result("c1", ROWS, tool="t")
