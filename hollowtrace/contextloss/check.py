@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 from hollowtrace.contextloss import messages
+from hollowtrace.contextloss.arguments import Received, compare_arguments
 from hollowtrace.contextloss.decode import Decoded, decode, parse_container
 from hollowtrace.contextloss.diff import Ambiguity, Comparison, Difference, canonical, compare
 from hollowtrace.contextloss.paths import Item, Path, generalize, innermost_key, show
@@ -75,6 +76,7 @@ class _Results:
     suppressed: list[Suppressed] = field(default_factory=list)
     calls: list[dict[str, Any]] = field(default_factory=list)
     compared: int = 0
+    arguments: int = 0  # calls whose arguments were compared
     rule_uses: dict[int, int] = field(default_factory=lambda: defaultdict(int))
 
 
@@ -107,7 +109,11 @@ def check_events(
         errors=tuple(out.errors),
         suppressed=tuple(out.suppressed),
         notes=tuple(out.notes),
-        details={"calls": out.calls, "comparisons": out.compared},
+        details={
+            "calls": out.calls,
+            "comparisons": out.compared,
+            "arguments_compared": out.arguments,
+        },
     )
 
 
@@ -137,7 +143,7 @@ def _check_trace(
         else:
             failed[event.call_id] = event
 
-    unclear = _name_runs(trace_id, runs, requests, replies, results, stages, failed, out)
+    unclear = _name_runs(trace_id, runs, requests, replies, results, stages, failed, policy, out)
     calls: list[_Call] = []
     for call_id, recorded in results.items():
         order, event = recorded[0]
@@ -274,6 +280,7 @@ def _name_runs(
     results: dict[str, list[tuple[int, Event]]],
     stages: dict[str, list[tuple[int, Event]]],
     failed: dict[str, Event],
+    policy: ContextPolicy,
     out: _Results,
 ) -> set[str]:
     """Turn the runs of wrapped tools into results of the calls they answer.
@@ -292,7 +299,7 @@ def _name_runs(
         value = event.value()
         raw = _structured(value.get("result"))
         text = None if value.get("failed") else canonical(raw)
-        runs.append(Run(order, tool, value.get("arguments"), raw, text))
+        runs.append(Run(order, tool, value.get("arguments"), raw, text, _received(value)))
     views = [(r.order, r.view) for r in requests if r.view is not None]
     found = match_runs(runs, views, replies, _equals)
 
@@ -309,6 +316,8 @@ def _name_runs(
         out.errors.append(messages.unmatched_run({"trace_id": trace_id, "tool": tool}, count))
 
     for call_id, run in found.calls.items():
+        if (asked := found.asked.get(call_id)) is not None and asked.arguments:
+            _check_arguments(trace_id, call_id, asked.arguments, run, policy, out)
         if run.text is None:
             failed.setdefault(call_id, Event("call_failed", trace_id, call_id, run.tool))
             continue
@@ -322,6 +331,47 @@ def _name_runs(
             stages[call_id].insert(0, (order, replace(later, kind="stage", stage=name)))
         results[call_id] = both
     return found.unclear_calls
+
+
+def _received(run: dict[str, Any]) -> Received:
+    unrecorded = run.get("unrecorded")  # older versions did not say, so nothing is certain
+    return Received(
+        run.get("arguments") or {},
+        run.get("defaults") or {},
+        None if unrecorded is None else frozenset(unrecorded),
+    )
+
+
+def _check_arguments(
+    trace_id: str,
+    call_id: str,
+    asked: Mapping[str, Any],
+    run: Run,
+    policy: ContextPolicy,
+    out: _Results,
+) -> None:
+    """ActionLoss: compare what the model asked for with what the tool was given."""
+    out.arguments += 1
+    where = {"trace_id": trace_id, "call_id": call_id, "tool": run.tool}
+    step = {"last_intact": "model call", "first_changed": "tool run", "stages_observed": 0}
+    check = compare_arguments(asked, run.received, policy.key_rules)
+    groups: dict[tuple[Any, ...], list[Difference]] = defaultdict(list)
+    for difference in (*check.differences, *check.unclear):
+        rule = _allowing_rule(policy.allow, difference, run.tool, out)
+        path = generalize(difference.path)
+        if rule is None and difference in check.unclear:
+            out.errors.append(messages.unclear_argument({**where, "path": path}))
+            continue
+        group = (rule, difference.code, path, difference.before, difference.after)
+        groups[group].append(difference)
+    for (rule, _, path, *_), members in groups.items():
+        place = {**where, "path": path, "requests": [], "transition": step}
+        found = messages.loss(members[0], len(members), place, _instances(members))
+        if rule is None:
+            out.findings.append(found)
+        else:
+            allowed = policy.allow[rule]
+            out.suppressed.append(Suppressed(allowed.label(), allowed.reason, found))
 
 
 def _report_uncaptured(

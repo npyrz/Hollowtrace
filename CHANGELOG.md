@@ -7,8 +7,18 @@ the Python API. The JSON report has its own `schema_version`.
 
 ### Added
 
+- ActionLoss: tools wrapped with `recorder.tool` are also checked for arguments that the model gave and that
+  never arrived, or arrived with another value. The findings are `missing-argument` and `changed-argument`, and
+  `unclear-argument` makes a run incomplete. Rules in the policy can allow them.
 - A guide and an example that check what Codex or Antigravity received from an MCP server. They work with a
   subscription and need no API key.
+
+### Changed
+
+- A run of a wrapped tool whose arguments differ from the model's call is matched by its result. Such a check was
+  incomplete with `unmatched-run` before. It can now end as a violation, or as clean if only a `null` or a
+  default was left out. If you record replies with `recorder.reply`, a check that was clean can also find a lost
+  argument.
 
 ## 0.2.2 (2026-12-24)
 

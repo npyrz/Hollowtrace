@@ -99,9 +99,9 @@ class ContextRecorder:
             try:
                 result = await result
             except BaseException:
-                self._add_run(tool, {"arguments": arguments, "failed": True}, trace_id)
+                self._add_run(tool, {**arguments, "failed": True}, trace_id)
                 raise
-            self._add_run(tool, {"arguments": arguments, "result": result}, trace_id)
+            self._add_run(tool, {**arguments, "result": result}, trace_id)
             return result
 
         @functools.wraps(function)
@@ -111,11 +111,11 @@ class ContextRecorder:
             try:
                 result = function(*args, **kwargs)
             except BaseException:
-                self._add_run(tool, {"arguments": arguments, "failed": True}, trace_id)
+                self._add_run(tool, {**arguments, "failed": True}, trace_id)
                 raise
             if inspect.isawaitable(result):
                 return finish(result, arguments, trace_id)
-            self._add_run(tool, {"arguments": arguments, "result": result}, trace_id)
+            self._add_run(tool, {**arguments, "result": result}, trace_id)
             return result
 
         if inspect.iscoroutinefunction(function):
@@ -130,22 +130,45 @@ class ContextRecorder:
     def _arguments(
         self, function: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]
     ) -> dict[str, Any]:
-        """Copy the arguments by name, before the function can change them."""
+        """Copy the arguments by name, before the function can change them.
+
+        Also says which ones could not be copied, and which defaults the function will use, so
+        that the check never takes such an argument for a lost one.
+        """
+        defaults: dict[str, Any] = {}
+        unrecorded: list[str] | None = []
         try:
             signature = inspect.signature(function)
-            named = dict(signature.bind(*args, **kwargs).arguments)
+            bound = signature.bind(*args, **kwargs)
+            named = dict(bound.arguments)
             for parameter in signature.parameters.values():
                 if parameter.kind is parameter.VAR_KEYWORD:
                     named |= named.pop(parameter.name, {})
+                elif parameter.kind is parameter.VAR_POSITIONAL:
+                    if named.get(parameter.name):
+                        unrecorded = None  # these values have no names
+                elif parameter.name not in named and parameter.default is not parameter.empty:
+                    defaults[parameter.name] = parameter.default
         except (TypeError, ValueError):
             named = dict(kwargs)
-        copied = {}
-        for name, value in named.items():
+            if args:
+                unrecorded = None
+        copied, failed = self._copy(named)
+        return {
+            "arguments": copied,
+            "defaults": self._copy(defaults)[0],
+            "unrecorded": None if unrecorded is None else failed,
+        }
+
+    def _copy(self, values: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+        """The values as JSON, and the names of those that are none, such as a session."""
+        copied, failed = {}, []
+        for name, value in values.items():
             try:
                 copied[name] = json.loads(json.dumps(value, default=self._default))
-            except Exception:  # noqa: S112 - such as a database session. The model never sent it
-                continue
-        return copied
+            except Exception:
+                failed.append(name)
+        return copied, failed
 
     def _add_run(self, tool: str, run: dict[str, Any], trace_id: str) -> None:
         self._add("tool_run", run, tool=tool, trace_id=trace_id)

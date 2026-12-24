@@ -49,6 +49,8 @@ def test_the_readme_checks_fail_as_shown(tmp_path: Path) -> None:
     write(tmp_path, README)
     exit_code, report = cli(tmp_path, "contextloss", "check_orders.py:run")
     assert (exit_code, codes(report)) == (1, [("missing-record", 60)])
+    exit_code, report = cli(tmp_path, "contextloss", "check_refund.py:run")
+    assert (exit_code, codes(report)) == (1, [("missing-argument", 1)])
     backup = ("--scenario", "backup-restore")
     exit_code, report = cli(tmp_path, "ghostmemory", "check_memory.py:Store", *backup)
     assert (exit_code, codes(report)) == (1, [("memory-revived", 1)])
@@ -57,6 +59,11 @@ def test_the_readme_checks_fail_as_shown(tmp_path: Path) -> None:
 def test_the_readme_fixes_work(tmp_path: Path) -> None:
     assert README.count("json.dumps(orders[:40])},") == 1
     write(tmp_path, README, ("json.dumps(orders[:40])", "json.dumps(orders)"))
+    fixed = README.replace('refund(arguments["order_id"])', "refund(**arguments)")
+    assert fixed != README
+    (tmp_path / "check_refund.py").write_text(snippets(fixed)["check_refund.py"], encoding="utf-8")
+    exit_code, report = cli(tmp_path, "contextloss", "check_refund.py:run")
+    assert (exit_code, report["status"]) == (0, "clean")
     workflow = re.search(r"^```yaml\n(.*?)^```", README, flags=re.DOTALL | re.MULTILINE)
     assert workflow
     commands = re.findall(r"run: hollowtrace (.+)", workflow[1])
@@ -89,11 +96,12 @@ def test_the_integration_guide_runs(tmp_path: Path) -> None:
 def test_the_policy_examples_are_valid(tmp_path: Path) -> None:
     blocks = re.findall(r"^```toml\n(.*?)^```", INTEGRATION, flags=re.DOTALL | re.MULTILINE)
     policies = [block for block in blocks if "[contextloss" in block]
-    assert len(policies) == 2
+    assert len(policies) == 3
     for number, block in enumerate(policies):
         file = tmp_path / f"{number}.toml"
         file.write_text(block, encoding="utf-8")
-        assert load_policy(file).keys
+        policy = load_policy(file)
+        assert policy.keys or policy.allow
 
 
 def test_the_report_example_is_a_real_report(tmp_path: Path) -> None:

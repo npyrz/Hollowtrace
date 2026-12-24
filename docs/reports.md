@@ -67,7 +67,8 @@ expects, and with 2 otherwise.
         "requests": [1]
       }
     ],
-    "comparisons": 1
+    "comparisons": 1,
+    "arguments_compared": 0
   }
 }
 ```
@@ -79,7 +80,8 @@ expects, and with 2 otherwise.
 | `suppressed` | Differences that a rule of yours allows, with the `rule`, its `reason` and the whole `finding` |
 | `notes` | Facts that do not change the result |
 | `where.transition` | The last step where the data was intact, and the first where it was not |
-| `where.requests` | Every request of the conversation that shows the loss, counted from 1 |
+| `where.requests` | Every request of the conversation that shows the loss, counted from 1. Empty for a lost argument |
+| `details.arguments_compared` | Calls of wrapped tools whose arguments were compared |
 | `instances[].path` | Exact position in the tool result, counted from 0 |
 | `instances[].key` | The record's key. Only with `--show-keys` |
 
@@ -108,6 +110,13 @@ codes can appear without that. The same input gives the same report, apart from 
 | `replaced-by-text` | Structured data became prose. Hollowtrace does not judge whether it says the same |
 | `wrong-result` | The request sends the result of another call under this call ID |
 
+These two are about the arguments that the model gave to a tool (ActionLoss):
+
+| Code | Meaning |
+| --- | --- |
+| `missing-argument` | An argument, a field in it or an item of a list did not reach the tool |
+| `changed-argument` | It reached the tool with another value |
+
 ## GhostMemory findings
 
 | Code | Meaning |
@@ -132,6 +141,7 @@ Any of these makes the run `incomplete`.
 | `unrecognized-request` | The request body has an unknown format, or mentions a recorded call in a form that cannot be read |
 | `unlabelled-output` | A tool output has no call ID, and its tool name and content fit no single result |
 | `unmatched-run` | A run of a tool wrapped with `recorder.tool` fits no call in the requests, or several |
+| `unclear-argument` | An argument is missing under its name, but its value arrived under another, or something could not be recorded |
 | `ambiguous-call` | A call ID appears more than once where it must be unique |
 | `ambiguous-records` | Records differ and cannot be paired without guessing |
 | `probe-ineffective` | The planted memory was not found before its deletion |

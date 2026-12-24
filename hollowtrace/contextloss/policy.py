@@ -8,15 +8,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, get_args
 
+from hollowtrace.contextloss.arguments import CHANGED, MISSING
 from hollowtrace.contextloss.diff import Difference, KeyRule, canonical
 from hollowtrace.contextloss.paths import KeyIs, Pattern, PatternError, Position
 
 History = Literal["paired", "all", "first"]
 
 _OMISSIONS = ("missing-field", "missing-record")
-_REPLACEMENTS = ("changed-value", "changed-type")
+_REPLACEMENTS = ("changed-value", "changed-type", CHANGED)
 _ADDITIONS = ("unexpected-field", "unexpected-record")
-ALLOWABLE = (*_OMISSIONS, *_REPLACEMENTS, *_ADDITIONS)
+ALLOWABLE = (*_OMISSIONS, *_REPLACEMENTS, *_ADDITIONS, MISSING)
 
 
 class PolicyError(ValueError):
