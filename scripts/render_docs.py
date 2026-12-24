@@ -262,12 +262,14 @@ def _mem0_image(results: Results, theme: drawing.Theme) -> tuple[str, str]:
 
 def sections(readme: str, results: Results, drawn: dict[str, tuple[str, str]]) -> dict[str, str]:
     orders = "hollowtrace contextloss check_orders.py:run"
+    refund = "hollowtrace contextloss check_refund.py:run"
     store = "hollowtrace ghostmemory check_memory.py:Store --scenario backup-restore"
     return {
         "demo-contextloss": _image("demo-contextloss.svg", drawn),
         "demo-ghostmemory": _image("demo-ghostmemory.svg", drawn),
         "contextloss-output": snippet_output(readme, orders),
         "claude-output": claude_output(),
+        "actionloss-output": snippet_output(readme, refund),
         "ghostmemory-output": snippet_output(readme, store),
         "results-image": _themed("results", drawn),
         "results-origin": (

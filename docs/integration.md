@@ -53,13 +53,55 @@ reply was streamed or not. The check uses them to find the call that each run be
 
 - **The name** must be the one the model knows. If the function is called something else, use
   `@recorder.tool(name="list_orders")`.
-- **The arguments** that the model gave must have reached the function under the same names. More of
-  them, such as a database session, do not matter.
+- **The arguments** should have the names that the model uses. If they arrived changed, the result decides
+  which call it was, and the change is reported. See [Check the arguments](#check-the-arguments).
 - **Identical calls** are told apart by their results. If two of them returned different data and
   both arrived changed, nobody can say which is which, and the run is incomplete.
 - **If the provider keeps the history**, as with `previous_response_id`, the request has outputs
   without calls. Pass each reply as well: `recorder.reply(response.model_dump())`. For a streamed one,
   use the final response that the SDK puts together.
+
+### Check the arguments
+
+With a wrapper, the same run also compares the arguments that the model gave with those that the function
+received. This is ActionLoss. There is nothing to switch on.
+
+| What happened | Result |
+| --- | --- |
+| An argument, a field in it or an item of a list did not arrive | `missing-argument` |
+| It arrived with another value, for example cut to a limit | `changed-argument` |
+| The value arrived under another name, or could not be recorded | `unclear-argument`, and the run is incomplete |
+| Only its type changed: `"5"` to `5`, a text to a date, enum or path | No loss |
+| `null` was left out, or a value that is the function's default | No loss |
+| Your application added arguments, or a schema filled in defaults | No loss |
+
+A function may also take all arguments as one object, such as a Pydantic model. Upper and lower case are not
+told apart.
+
+The check only sees as much as you record:
+
+- **Wrap the function that does the work.** A wrapper further out does not see what is lost behind it. In
+  LangChain, that is the function inside the tool, because LangChain drops arguments that the tool's schema
+  does not have.
+- **If your code changes the model's message**, the next request has the changed call, and the check cannot
+  know. This can happen with SDKs that hand over the arguments as an object. Record the reply right away with
+  `recorder.reply(response.model_dump())`. It takes precedence over the request.
+- **Not compared:** results that you record by hand or only with the LangChain callback, calls of providers
+  without call IDs, and calls for which no wrapped tool ran.
+- If both the arguments and the result changed on the way, nothing proves which call the run belongs to. The
+  same goes for one of several parallel calls if none of its arguments arrived. The run is then incomplete with
+  `unmatched-run`.
+
+Rules work as they do for results:
+
+```toml
+[[contextloss.allow]]
+path = "limit"
+code = "changed-argument"
+tool = "search_orders"
+replacement = 100
+reason = "We never return more than 100 rows, and the result says so"
+```
 
 ### By hand
 
@@ -343,7 +385,8 @@ Allowed differences stay visible in every report. They only stop counting as vio
 are narrow on purpose:
 
 - `code` defaults to `missing-field`. You can also allow `missing-record`, `changed-value`,
-  `changed-type`, `unexpected-field` and `unexpected-record`.
+  `changed-type`, `unexpected-field`, `unexpected-record`, and for
+  [arguments](#check-the-arguments) `missing-argument` and `changed-argument`.
 - Changed values are only allowed with the exact `replacement`. Anything else still counts.
 - Missing records need a selector such as `orders[order_id=12]` or a `limit`.
 - There is no recursive wildcard. A rule that matched nothing is listed, so you can delete it.
@@ -467,7 +510,7 @@ reason and what to change. The usual ones:
 | --- | --- |
 | `not-delivered` | The request went through a client without the hook, or under another trace ID |
 | `uncaptured-result` | A tool result was sent that nobody recorded. Record it, or pass `--ignore-uncaptured` |
-| `unmatched-run` | A wrapped tool has another name or other arguments than the model's call. See [With a wrapper](#with-a-wrapper) |
+| `unmatched-run` | A wrapped tool has another name than in the model's call, or its arguments and its result both changed. See [With a wrapper](#with-a-wrapper) |
 | `unrecognized-request` | The provider uses another format. Record the [neutral form](#other-providers) |
 | `unlabelled-output` | The provider sends no call IDs, and the tool name and content did not settle it. See [Ollama](#ollama) |
 | `ambiguous-call` | Two conversations share a trace ID, or a call ID was used twice |

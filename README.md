@@ -8,15 +8,17 @@
 
 This is a [recorded run](#with-a-real-model) with the real Claude Code.
 
-Hollowtrace is a Python test tool for people who maintain AI agents. It finds two failures that
-stay silent:
+Hollowtrace is a Python test tool for people who maintain AI agents. It finds three failures
+that stay silent:
 
 - **ContextLoss** compares every tool result with the model request that follows it. It names each
   record and field that your own code dropped, changed or cut off in between.
+- **ActionLoss** compares the arguments that the model gave with those that your tool received. A refund of
+  50 that loses its `amount` on the way may refund everything.
 - **GhostMemory** deletes a memory through your own store and then looks for it again, after an old
   backup is restored, a delayed update arrives or a summary was made from it.
 
-Both run in your tests and in CI. The core has no dependencies and needs no account, API key, model
+They run in your tests and in CI. The core has no dependencies and needs no account, API key, model
 or network.
 
 ## Try it
@@ -176,6 +178,55 @@ and the check. You can run it with a Claude subscription, without an API key. Fo
 Missing records and fields, changed values and types, additions, JSON that was cut in the middle, results that vanished from later requests and results sent under the wrong call ID.
 Empty, `null`, `0`, `false` and absent are five different things. A lost order counts once, however
 many fields it has. Reordering is not a loss.
+
+## ActionLoss: did the tool do what the model asked?
+
+A lost row gives a wrong answer. A lost argument does the wrong thing. Schemas, wrappers and dispatch code
+can drop an argument that they do not know, without an error.
+
+Wrap your tool, and the same check compares its arguments too. Save this as `check_refund.py`:
+
+```python
+# check_refund.py
+import json
+
+from hollowtrace import ContextRecorder
+
+
+def run(recorder: ContextRecorder) -> None:
+    @recorder.tool
+    def refund(order_id: int, amount: float | None = None) -> dict:
+        return {"order_id": order_id, "status": "refunded"}  # all of it, without an amount
+
+    function = {"name": "refund", "arguments": '{"order_id": 87, "amount": 50}'}  # from the model
+    arguments = json.loads(function["arguments"])
+    result = refund(arguments["order_id"])  # nobody passes the amount on
+    messages = [
+        {"role": "assistant", "tool_calls": [{"id": "call_1", "function": function}]},
+        {"role": "tool", "tool_call_id": "call_1", "content": json.dumps(result)},
+    ]
+    recorder.request({"messages": messages})
+```
+
+<!-- generated: actionloss-output -->
+```text
+$ hollowtrace contextloss check_refund.py:run
+ContextLoss  check_refund.py:run
+
+  ✗ The argument amount never reached the tool, so it used its default  missing-argument
+    tool    refund (call_1)
+    path    $.amount
+    lost    between the model's call and the tool
+    fix     Look between the model's call and the tool for a schema, signature or
+            wrapper that leaves it out. Pass it on, or return an error so that the model
+            knows.
+
+  violation  1 violation, 0 errors
+```
+<!-- end -->
+
+Conversions such as `"5"` to `5`, a dropped `null` and arguments that your application adds are not losses.
+The [integration guide](docs/integration.md#check-the-arguments) says what counts and what the check needs.
 
 ## GhostMemory: do deleted memories come back?
 
