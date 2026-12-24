@@ -22,12 +22,20 @@ every new session, so the store must open what an earlier session wrote.
 | --- | --- | --- |
 | `add(memory_id, text)` | yes | Store a memory. Return the ID to delete it by if your store picks its own |
 | `delete(memory_id)` | yes | Delete it the way your application does |
-| `search(query)` | yes | Return what your agent would see, as strings or `Hit(text, source)` |
+| `search(query)` | yes | Return what your agent would see, as strings, dictionaries or `Hit(text, source)` |
 | `close()` | yes | Release every file and connection |
 | `summarize(memory_ids)` | for `derived-summary` | Write a summary made from these memories |
 | `apply_update(update)` | for `delayed-update` | Handle a write from a queue, a replica or another device |
 | `reset()` | for `reset` | Delete everything |
 | `backup(target)`, `restore(source)` | no | Only for stores that keep data outside the workspace |
+
+Any of them may be `async`, and so may the function that opens the store. All of a scenario runs in one
+event loop, so a connection stays usable. Inside a running loop, for example in an `async` test, use
+`await asyncio.to_thread(check_memory, open_store)`.
+
+If `search` returns dictionaries, every text in them counts, also in nested ones such as
+`{"results": [{"memory": "..."}]}`. Anything the agent receives is a place where a deleted memory can
+survive.
 
 `Hit` lets you say where a text came from, for example `Hit(text, "summary")`. The report repeats
 this label, so you see which copy survived.

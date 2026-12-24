@@ -5,6 +5,14 @@ the Python API. The JSON report has its own `schema_version`.
 
 ## Unreleased
 
+### Added
+
+- ContextLoss reads Gemini requests, from `generateContent` and from the Interactions API, and its hook
+  works with the Google Gen AI SDK.
+- GhostMemory accepts `async` stores, and a `search` that returns dictionaries or pairs with a score. A
+  result it cannot read is explained.
+- CI runs every check on macOS as well.
+
 ### Fixed
 
 - ContextLoss no longer reports a missing result when an unrelated request, such as one for a title,

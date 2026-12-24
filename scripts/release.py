@@ -163,6 +163,10 @@ def package_contents() -> None:
         )
     require(names - info == package, f"unexpected wheel contents: {(names - info) ^ package}")
     require(any(name.endswith("licenses/LICENSE") for name in info), "the wheel has no license")
+    page = str(metadata.get_payload())
+    relative = re.findall(r'\]\((?!https?://|#)[^)\s]+\)|src(?:set)?="(?!https?://)[^"]+"', page)
+    require("# Hollowtrace" in page, "the package page has no README")
+    require(not relative, f"links that would break on the package page: {relative}")
     needed = metadata.get_all("Requires-Dist") or []
     require(all("extra ==" in line for line in needed), "the core must not need other packages")
     print(f"   {wheel.name}: {len(package)} package files, no dependencies")

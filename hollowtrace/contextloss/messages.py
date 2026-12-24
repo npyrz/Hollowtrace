@@ -162,7 +162,8 @@ def not_delivered(where: Mapping[str, Any]) -> Problem:
         "not-delivered",
         "No model request was captured after this tool result",
         "Attach the recorder to the client that sends the next request, and use the same "
-        "trace ID for both.",
+        "trace ID for both. The hook skips formats it does not know. For those, call "
+        "recorder.request yourself.",
         where,
     )
 

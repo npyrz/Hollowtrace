@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol, TypeAlias, runtime_checkable
+from typing import Any, Protocol, TypeAlias, runtime_checkable
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +41,10 @@ class Update:
 
 
 class MemoryStore(Protocol):
-    """What every adapter provides. ``search`` must be the path your agent really uses."""
+    """What every adapter provides. ``search`` must be the path your agent really uses.
+
+    Each method, and the function that opens the store, may also be ``async``.
+    """
 
     def add(self, memory_id: str, text: str) -> str | None:
         """Store a memory. Return the ID to delete it by if your store assigns its own."""
@@ -49,8 +52,8 @@ class MemoryStore(Protocol):
     def delete(self, memory_id: str) -> None:
         """Delete a memory the way your application does."""
 
-    def search(self, query: str) -> Iterable[str | Hit]:
-        """Return what the agent would see for this query."""
+    def search(self, query: str) -> Iterable[str | Hit | Mapping[str, Any]]:
+        """Return what the agent would see. In a dictionary, every text in it counts."""
 
     def close(self) -> None:
         """Release files and connections. The next session opens a new store."""

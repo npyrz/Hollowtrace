@@ -5,7 +5,7 @@ follows it. This page shows where to take them.
 
 - [Record the raw result](#record-the-raw-result)
 - [Record the request](#record-the-request): [OpenAI](#openai), [Anthropic](#anthropic),
-  [other providers](#other-providers)
+  [Gemini](#gemini), [other providers](#other-providers)
 - [Several conversations at once](#several-conversations-at-once)
 - [Find the stage that lost data](#find-the-stage-that-lost-data)
 - [Allow what you drop on purpose](#allow-what-you-drop-on-purpose)
@@ -63,7 +63,31 @@ client = Anthropic(http_client=http)
 ```
 
 The same hook works for every SDK that accepts an `httpx` or `httpx2` client and sends one of these
-request formats. The test suite covers the OpenAI and Anthropic SDKs.
+request formats. The test suite covers the OpenAI, Anthropic and Gemini SDKs.
+
+### Gemini
+
+The SDK creates its own HTTP client, so pass the hook in its options:
+
+```python
+from google import genai
+from google.genai import types
+
+options = types.HttpOptions(
+    client_args={"event_hooks": {"request": [recorder.on_http_request]}},
+    async_client_args={"event_hooks": {"request": [recorder.on_async_http_request]}},
+)
+client = genai.Client(http_options=options)
+```
+
+Record each result under the ID of its call: `recorder.tool_result(call.id, result, tool=call.name)`.
+
+- Gemini only accepts objects, so a list travels as `{"result": [...]}`. Such a wrapper is not reported.
+- `types.Part.from_function_response` leaves the ID out. Hollowtrace then matches by function name if
+  there was one call of that name. With several, or if the call itself has no ID, the run is
+  incomplete. Set the ID with `types.FunctionResponse(id=call.id, ...)`, or record the
+  [neutral form](#other-providers).
+- If you installed `aiohttp`, the SDK may use it for async calls, and the hook does not see those.
 
 ### Other providers
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import gc
 import json
 import random
@@ -372,6 +373,104 @@ class TestErrorsAndPrivacy:
                 return " ".join(hit.text for hit in super().search(query))
 
         assert check_memory(OneText).ok
+
+
+class AsyncStore:
+    """An application whose memory layer is async and returns dictionaries."""
+
+    def __init__(self, inner: LeakyStore) -> None:
+        self.inner = inner
+        self.loop = asyncio.get_running_loop()
+
+    async def add(self, memory_id: str, text: str) -> None:
+        await self.same_loop()
+        self.inner.add(memory_id, text)
+
+    async def delete(self, memory_id: str) -> None:
+        await self.same_loop()
+        self.inner.delete(memory_id)
+
+    async def search(self, query: str) -> Any:
+        await self.same_loop()
+        return {"results": [{"memory": hit.text, "score": 0.5} for hit in self.inner.search(query)]}
+
+    async def close(self) -> None:
+        self.inner.close()
+
+    async def same_loop(self) -> None:
+        await asyncio.sleep(0)
+        assert asyncio.get_running_loop() is self.loop
+
+
+class TestAsyncStores:
+    @pytest.mark.parametrize(("store", "code"), [(LeakyStore, 1), (ForgettingStore, 0)])
+    def test_they_are_checked_like_any_other(self, store: Any, code: int) -> None:
+        async def open_store(workspace: Workspace) -> AsyncStore:
+            return AsyncStore(store(workspace))
+
+        report = check_memory(open_store, scenarios=["backup-restore"])
+        assert (report.exit_code, report.errors) == (code, ())
+
+    def test_an_async_generator_can_be_the_search(self) -> None:
+        class Streaming(LeakyStore):
+            async def search(self, query: str) -> Any:  # type: ignore[override]
+                for hit in super().search(query):
+                    yield hit
+
+        report = check_memory(Streaming, scenarios=["backup-restore"])
+        assert (report.exit_code, report.errors) == (1, ())
+
+    def test_inside_a_running_loop_it_says_what_to_do(self) -> None:
+        class Async(LeakyStore):
+            async def search(self, query: str) -> Any:  # type: ignore[override]
+                return super().search(query)
+
+        async def run(threaded: bool) -> Report:
+            if threaded:
+                return await asyncio.to_thread(check_memory, Async, scenarios=["backup-restore"])
+            return check_memory(Async, scenarios=["backup-restore"])
+
+        report = asyncio.run(run(False))
+        assert error_codes(report) == ["adapter-error"]
+        assert "asyncio.to_thread" in report.errors[0].fix
+        assert asyncio.run(run(True)).exit_code == 1
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        lambda hits: [{"memory": h.text, "score": 0.5} for h in hits],
+        lambda hits: {"results": [{"id": 1, "payload": {"data": h.text}} for h in hits]},
+        lambda hits: [(h.text, 0.5) for h in hits],
+        lambda hits: [(h, 0.5) for h in hits],
+    ],
+    ids=["dictionaries", "nested", "with-scores", "hits-with-scores"],
+)
+def test_common_result_shapes_are_read(shape: Any) -> None:
+    def reading(store: Any) -> Any:
+        class Shaped(store):  # type: ignore[misc]
+            def search(self, query: str) -> Any:
+                return shape(list(super().search(query)))
+
+        return Shaped
+
+    assert check_memory(reading(LeakyStore)).exit_code == 1
+    assert not check_memory(reading(LeakyStore)).errors
+    assert check_memory(reading(ForgettingStore)).ok
+
+
+@pytest.mark.parametrize(
+    ("result", "said"), [(None, "nothing"), ([object()], "a list of object objects")]
+)
+def test_an_unreadable_result_is_explained(result: Any, said: str) -> None:
+    class Odd(LeakyStore):
+        def search(self, query: str) -> Any:
+            return result
+
+    report = check_memory(Odd, scenarios=["backup-restore"])
+    assert error_codes(report) == ["adapter-error"]
+    assert said in report.errors[0].message
+    assert "Hit(text, source)" in report.errors[0].fix
 
 
 class TestSafety:

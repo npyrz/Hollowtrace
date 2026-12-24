@@ -142,6 +142,24 @@ def adapter_error(where: Mapping[str, Any], action: str, error: str, at: str | N
     )
 
 
+def unreadable_result(where: Mapping[str, Any], kind: str) -> Problem:
+    return Problem(
+        "adapter-error",
+        f"search() returned {kind}, which Hollowtrace cannot read",
+        "Return a list of strings, dictionaries or Hit(text, source).",
+        where,
+    )
+
+
+def loop_is_running(where: Mapping[str, Any], action: str) -> Problem:
+    return Problem(
+        "adapter-error",
+        f"{action} is async, and check_memory was called inside a running event loop",
+        "Call it from a normal function, or use await asyncio.to_thread(check_memory, ...).",
+        where,
+    )
+
+
 def workspace_error(where: Mapping[str, Any], reason: str) -> Problem:
     return Problem(
         "workspace-error",

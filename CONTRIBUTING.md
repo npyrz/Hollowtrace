@@ -27,7 +27,7 @@ python scripts/check.py
 If pip reports a missing file on Windows, the path is too long. Clone into a shorter one.
 
 `scripts/check.py` is the only command you need before a pull request. CI runs the same one on
-Windows and Linux. It works offline and covers formatting, lint, types, tests, generated
+Windows, Linux and macOS. It works offline and covers formatting, lint, types, tests, generated
 documentation, a fresh checkout, the built package and the examples. If it cannot run a check, it
 says so and fails.
 
@@ -56,6 +56,18 @@ detector. [`validation/README.md`](validation/README.md) explains the setup, whi
 | `examples/` | Small applications with their checks |
 | `validation/` | The seven public cases and their results |
 | `scripts/` | Release checks and generated documentation |
+
+## Release a version
+
+For maintainers. Publishing needs no token, but PyPI must know the workflow. Do this once: under
+[Publishing](https://pypi.org/manage/account/publishing/), add a GitHub publisher with project
+`hollowtrace`, owner `npyrz`, repository `hollowtrace`, workflow `publish.yml` and environment `pypi`.
+
+1. Set `__version__` in `hollowtrace/__init__.py` and date the entry in `CHANGELOG.md`.
+2. Merge that, then publish a GitHub release with the tag `v` plus the version.
+3. `.github/workflows/publish.yml` checks the tag, runs every check and uploads the package.
+
+A version on PyPI can never be replaced, only followed by a new one.
 
 ## Rules that tests enforce
 

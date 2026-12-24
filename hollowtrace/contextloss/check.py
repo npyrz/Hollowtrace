@@ -246,7 +246,7 @@ def _check_call(
             delivered = True  # one of them may be this result, and the error is already reported
             continue
         if outputs:
-            sent = outputs[0].parts
+            sent = outputs[0].parts_for(call.raw)
             if sent not in known:
                 known[sent] = _differences(call, None, sent, policy, siblings)
             differences, comparison, form = known[sent]

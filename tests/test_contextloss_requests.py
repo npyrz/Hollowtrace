@@ -40,6 +40,29 @@ def responses(call_id: str, output: Any, **extra: Any) -> dict[str, Any]:
     return {"model": "example", "input": items, **extra}
 
 
+def gemini(
+    calls: list[tuple[str | None, str]], responses: list[tuple[str | None, str, Any]]
+) -> dict[str, Any]:
+    def named(call_id: str | None, name: str, **rest: Any) -> dict[str, Any]:
+        return {**({"id": call_id} if call_id else {}), "name": name, **rest}
+
+    return {
+        "contents": [
+            {"role": "user", "parts": [{"text": "question"}]},
+            {"role": "model", "parts": [{"functionCall": named(c, n, args={})} for c, n in calls]},
+            {
+                "role": "user",
+                "parts": [{"functionResponse": named(c, n, response=r)} for c, n, r in responses],
+            },
+        ]
+    }
+
+
+def interaction(result: Any) -> dict[str, Any]:
+    step = {"type": "function_result", "call_id": "c1", "name": "t", "result": result}
+    return {"model": "example", "input": [step], "previous_interaction_id": "i1"}
+
+
 @pytest.mark.parametrize(
     "build",
     [
@@ -54,6 +77,11 @@ def responses(call_id: str, output: Any, **extra: Any) -> dict[str, Any]:
         lambda text: anthropic("c1", text),
         lambda text: anthropic("c1", [{"type": "text", "text": text}]),
         lambda text: {"tool_outputs": [{"call_id": "c1", "content": text}]},
+        lambda text: gemini([("c1", "t")], [("c1", "t", json.loads(text))]),
+        lambda text: gemini([("c1", "t")], [(None, "t", {"result": json.loads(text)})]),
+        lambda text: gemini([("c1", "t")], [(None, "t", {"output": text})]),
+        lambda text: interaction([{"type": "text", "text": text}]),
+        lambda text: interaction({"result": json.loads(text)}),
     ],
     ids=[
         "chat",
@@ -63,6 +91,11 @@ def responses(call_id: str, output: Any, **extra: Any) -> dict[str, Any]:
         "anthropic",
         "anthropic-parts",
         "generic",
+        "gemini",
+        "gemini-wrapped-without-id",
+        "gemini-wrapped-text",
+        "gemini-interactions",
+        "gemini-interactions-object",
     ],
 )
 def test_every_wire_format(build: Any) -> None:
@@ -95,6 +128,50 @@ def test_an_emptied_message_list_is_a_loss_too() -> None:
     recorder.tool_result("c1", ROWS, tool="t")
     recorder.request({"messages": []})
     assert codes(recorder.check()) == [("missing-result", "$", 1)]
+
+
+class TestGemini:
+    def check(self, raw: Any, body: dict[str, Any], *others: str) -> Report:
+        recorder = ContextRecorder()
+        for call_id in ("c1", *others):
+            recorder.tool_result(call_id, raw, tool="t")
+        recorder.request(body)
+        return recorder.check()
+
+    @pytest.mark.parametrize("raw", [ROWS["rows"], "some text", 5, None])
+    def test_a_wrapper_around_a_value_that_is_no_object_is_not_a_change(self, raw: Any) -> None:
+        assert self.check(raw, gemini([("c1", "t")], [("c1", "t", {"anything": raw})])).ok
+
+    def test_a_lost_neighbour_of_a_field_called_result_is_not_taken_for_a_wrapper(self) -> None:
+        body = gemini([("c1", "t")], [("c1", "t", {"result": [1]})])
+        assert codes(self.check({"result": [1], "total": 9}, body)) == [
+            ("missing-field", "$.total", 1)
+        ]
+
+    def test_a_response_that_never_came_is_a_loss(self) -> None:
+        assert codes(self.check(ROWS, gemini([("c1", "t")], []))) == [("missing-result", "$", 1)]
+
+    @pytest.mark.parametrize(
+        ("calls", "responses", "others"),
+        [
+            ([("c1", "t"), ("c2", "t")], [(None, "t", ROWS), (None, "t", ROWS)], ["c2"]),
+            ([(None, "t")], [(None, "t", ROWS)], []),
+            ([("c1", "t")], [(None, "t", ROWS), (None, "t", ROWS)], []),
+        ],
+        ids=["two-calls", "no-ids-at-all", "two-responses"],
+    )
+    def test_a_response_that_fits_no_single_call_is_not_guessed(
+        self, calls: Any, responses: Any, others: Any
+    ) -> None:
+        report = self.check(ROWS, gemini(calls, responses), *others)
+        assert (report.exit_code, report.findings) == (2, ())
+        assert {e.code for e in report.errors} == {"unlabelled-output"}
+
+    def test_media_next_to_a_response_is_noted(self) -> None:
+        body = gemini([("c1", "t")], [("c1", "t", ROWS)])
+        body["contents"][2]["parts"][0]["functionResponse"]["parts"] = [{"inlineData": {}}]
+        report = self.check(ROWS, body)
+        assert (report.status, [n.code for n in report.notes]) == ("clean", ["other-media"])
 
 
 SIDE = {"messages": [{"role": "user", "content": "Write a title"}]}
