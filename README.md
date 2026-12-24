@@ -123,8 +123,8 @@ client = OpenAI(http_client=http)
 ```
 
 [`examples/openai_agent`](examples/openai_agent) is a complete check with the OpenAI SDK that runs
-offline. The [integration guide](docs/integration.md) covers Anthropic, Gemini, async clients, threads,
-other providers and rules for data that you drop on purpose.
+offline. The [integration guide](docs/integration.md) covers Anthropic, Gemini, Bedrock, Ollama,
+async clients, threads, other providers and rules for data that you drop on purpose.
 
 What it reports: missing records and fields, changed values and types, additions, JSON that was cut
 in the middle, results that vanished from later requests and results sent under the wrong call ID.
@@ -439,7 +439,7 @@ These are the known gaps, in the order we would like to close them. There are no
 matters to you, [open an issue](https://github.com/npyrz/hollowtrace/issues).
 
 - **Examples for more memory stores.** Today there is one, for SQLite.
-- **More request formats,** beyond OpenAI, Anthropic, Gemini and the neutral one.
+- **More request formats,** beyond OpenAI, Anthropic, Gemini, Bedrock, Ollama and the neutral one.
 
 ## Contributing
 

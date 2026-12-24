@@ -129,7 +129,7 @@ Any of these makes the run `incomplete`.
 | `capture-unavailable` | A value or request could not be captured completely |
 | `uncaptured-result` | A request has a tool output whose raw result was never recorded |
 | `unrecognized-request` | The request body has an unknown format, or mentions a recorded call in a form that cannot be read |
-| `unlabelled-output` | A tool output has no call ID |
+| `unlabelled-output` | A tool output has no call ID, and its tool name and content fit no single result |
 | `ambiguous-call` | A call ID appears more than once where it must be unique |
 | `ambiguous-records` | Records differ and cannot be paired without guessing |
 | `probe-ineffective` | The planted memory was not found before its deletion |

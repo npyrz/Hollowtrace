@@ -5,7 +5,7 @@ follows it. This page shows where to take them.
 
 - [Record the raw result](#record-the-raw-result)
 - [Record the request](#record-the-request): [OpenAI](#openai), [Anthropic](#anthropic),
-  [Gemini](#gemini), [other providers](#other-providers)
+  [Gemini](#gemini), [Amazon Bedrock](#amazon-bedrock), [Ollama](#ollama), [other providers](#other-providers)
 - [Several conversations at once](#several-conversations-at-once)
 - [Find the stage that lost data](#find-the-stage-that-lost-data)
 - [Allow what you drop on purpose](#allow-what-you-drop-on-purpose)
@@ -63,7 +63,7 @@ client = Anthropic(http_client=http)
 ```
 
 The same hook works for every SDK that accepts an `httpx` or `httpx2` client and sends one of these
-request formats. The test suite covers the OpenAI, Anthropic and Gemini SDKs.
+request formats. The test suite covers the OpenAI, Anthropic, Gemini and Ollama SDKs.
 
 ### Gemini
 
@@ -88,6 +88,36 @@ Record each result under the ID of its call: `recorder.tool_result(call.id, resu
   incomplete. Set the ID with `types.FunctionResponse(id=call.id, ...)`, or record the
   [neutral form](#other-providers).
 - If you installed `aiohttp`, the SDK may use it for async calls, and the hook does not see those.
+
+### Amazon Bedrock
+
+`boto3` has its own HTTP client. Register the recorder with its events instead:
+
+```python
+client = boto3.client("bedrock-runtime")
+client.meta.events.register("before-send.bedrock-runtime", recorder.on_aws_request)
+```
+
+This reads `converse` and `converse_stream`, and `invoke_model` if the body has one of the formats on
+this page, as Claude models do. A list that you send as `{"json": {"orders": [...]}}` is compared
+without that wrapper.
+
+### Ollama
+
+```python
+client = ollama.Client(event_hooks={"request": [recorder.on_http_request]})
+```
+
+For `AsyncClient`, use `recorder.on_async_http_request`. Ollama's Python client has no call IDs. Choose
+any unique ID, and make sure that `tool` is the name that you send as `tool_name`:
+
+```python
+recorder.tool_result("call 1", result, tool=call.function.name)
+```
+
+Results are then matched by tool name and content. If several results of the same tool changed in one
+request, nobody can say which is which, and the run is incomplete. To avoid that,
+use the OpenAI-compatible API, which has IDs.
 
 ### Other providers
 
@@ -280,7 +310,7 @@ reason and what to change. The usual ones:
 | `not-delivered` | The request went through a client without the hook, or under another trace ID |
 | `uncaptured-result` | A tool result was sent that nobody recorded. Record it, or pass `--ignore-uncaptured` |
 | `unrecognized-request` | The provider uses another format. Record the [neutral form](#other-providers) |
-| `unlabelled-output` | The provider sends no call IDs, like Ollama's native API. Record the neutral form |
+| `unlabelled-output` | The provider sends no call IDs, and the tool name and content did not settle it. See [Ollama](#ollama) |
 | `ambiguous-call` | Two conversations share a trace ID, or a call ID was used twice |
 | `ambiguous-records` | Records changed and have no usable key. Add `--key` |
 
