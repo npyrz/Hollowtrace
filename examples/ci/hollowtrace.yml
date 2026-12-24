@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: python -m pip install openai "hollowtrace @ git+https://github.com/npyrz/hollowtrace"
+      - run: python -m pip install openai hollowtrace
 
       - name: Every tool result reaches the model
         working-directory: examples/openai_agent

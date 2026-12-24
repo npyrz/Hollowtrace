@@ -41,14 +41,14 @@ content = json.dumps(orders)  # after
 
 ## Install
 
-Hollowtrace is not on a package index yet. Install it from source into a virtual environment.
+Install it into a virtual environment. It has no dependencies.
 
 PowerShell:
 
 ```powershell
 py -3.11 -m venv .venv
 .venv\Scripts\Activate.ps1
-python -m pip install "hollowtrace @ git+https://github.com/npyrz/hollowtrace"
+python -m pip install hollowtrace
 hollowtrace demo
 ```
 
@@ -57,11 +57,11 @@ Linux and macOS:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install "hollowtrace @ git+https://github.com/npyrz/hollowtrace"
+python -m pip install hollowtrace
 hollowtrace demo
 ```
 
-From a clone, `python -m pip install .` does the same. All other commands on this page are the same in
+From a clone, use `python -m pip install .` instead. All other commands on this page are the same in
 every shell.
 
 ## ContextLoss: what did my agent drop?
@@ -341,7 +341,7 @@ A check exits with **0** if everything is clean, **1** if it confirmed a violati
 input was invalid or the run could not finish. A regression fails the job:
 
 ```yaml
-- run: python -m pip install "hollowtrace @ git+https://github.com/npyrz/hollowtrace"
+- run: python -m pip install hollowtrace
 - run: hollowtrace contextloss check_orders.py:run
 - run: hollowtrace ghostmemory check_memory.py:FixedStore --scenario backup-restore
 ```
@@ -439,7 +439,6 @@ These numbers belong to their authors and the systems they tested.
 These are the known gaps, in the order we would like to close them. There are no dates. If one of them
 matters to you, [open an issue](https://github.com/npyrz/hollowtrace/issues).
 
-- **A package on PyPI,** so that installing does not need Git.
 - **Examples for more memory stores.** Today there is one, for SQLite.
 - **More request formats,** beyond OpenAI, Anthropic, Gemini and the neutral one.
 
