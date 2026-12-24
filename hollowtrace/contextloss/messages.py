@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from hollowtrace.contextloss.arguments import CHANGED, DEFAULT, MISSING
 from hollowtrace.contextloss.diff import Difference
 from hollowtrace.report import Finding, Instance, Note, Problem, plural
 
@@ -133,6 +134,36 @@ def _wrong_result(it: _Loss) -> tuple[str, str]:
     )
 
 
+def _argument(it: _Loss) -> str:
+    return str(it.where["path"]).removeprefix("$.")
+
+
+def _missing_argument(it: _Loss) -> tuple[str, str]:
+    if it.sample.total is not None:
+        what = f"{it.count} of {plural(it.sample.total, 'item')} in {_argument(it)}"
+        return (
+            f"{what} never reached the tool",
+            "Look between the model's call and the tool for a limit, slice or filter. The tool "
+            "did less than the model asked for.",
+        )
+    default = ", so it used its default" if it.sample.after == DEFAULT else ""
+    return (
+        f"The argument {_argument(it)} never reached the tool{it.spread}{default}",
+        "Look between the model's call and the tool for a schema, signature or wrapper that "
+        "leaves it out. Pass it on, or return an error so that the model knows.",
+    )
+
+
+def _changed_argument(it: _Loss) -> tuple[str, str]:
+    before, after = it.sample.before or "", it.sample.after or ""
+    became = "" if after == before else f" (from {before} to {after})"
+    return (
+        f"The argument {_argument(it)} reached the tool with another value{it.spread}{became}",
+        "Look between the model's call and the tool for a limit, default or conversion. If it is "
+        "intended, tell the model in the result, and allow this path with its exact replacement.",
+    )
+
+
 _DESCRIPTIONS: dict[str, Callable[[_Loss], tuple[str, str]]] = {
     "missing-record": _missing_record,
     "missing-field": _missing_field,
@@ -145,6 +176,8 @@ _DESCRIPTIONS: dict[str, Callable[[_Loss], tuple[str, str]]] = {
     "replaced-by-text": _replaced_by_text,
     "cut-off-text": _cut_off_text,
     "wrong-result": _wrong_result,
+    MISSING: _missing_argument,
+    CHANGED: _changed_argument,
 }
 FINDING_CODES = tuple(_DESCRIPTIONS)
 
@@ -163,7 +196,19 @@ def unmatched_run(where: Mapping[str, Any], count: int) -> Problem:
         f"{plural(count, 'run')} of this tool cannot be matched with a call in the requests",
         "Capture the request that follows, under the same trace ID. If the model knows the tool "
         "by another name, use recorder.tool(name=...). If the provider keeps the history, pass "
-        "each reply to recorder.reply.",
+        "each reply to recorder.reply. If the arguments and the result both changed on the way, "
+        "use recorder.tool_result with the call ID.",
+        where,
+    )
+
+
+def unclear_argument(where: Mapping[str, Any]) -> Problem:
+    name = str(where["path"]).removeprefix("$.")
+    return Problem(
+        "unclear-argument",
+        f"The argument {name} did not reach the tool under this name, but may have under another",
+        "Wrap the function that takes the arguments under the names that the model uses. For "
+        "custom types, pass to_json= to ContextRecorder.",
         where,
     )
 

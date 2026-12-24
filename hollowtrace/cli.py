@@ -94,8 +94,9 @@ def _add_demo(commands: Any) -> None:
 def _add_contextloss(commands: Any) -> None:
     check = commands.add_parser(
         "contextloss",
-        help="find what was dropped between a tool result and the model request",
-        description="Compare what a tool returned with what the next model request carried.",
+        help="find what was dropped between a tool and the model, in both directions",
+        description="Compare what a tool returned with what the next model request carried, and\n"
+        "the arguments that the model gave with those that a wrapped tool received.",
         epilog=f"""examples:
   hollowtrace contextloss agent_check.py:run --key orders=order_id
   hollowtrace contextloss saved.trace.jsonl --json

@@ -6,6 +6,7 @@ import asyncio
 import json
 from collections.abc import Callable
 from typing import Annotated, Any
+from uuid import uuid4
 
 import pytest
 
@@ -22,11 +23,12 @@ from langchain.agents.middleware import (  # noqa: E402
     ContextEditingMiddleware,
     wrap_tool_call,
 )
-from langchain_core.messages import ToolMessage  # noqa: E402
-from langchain_core.tools import InjectedToolCallId, tool  # noqa: E402
+from langchain_core.messages import AIMessage, ToolMessage  # noqa: E402
+from langchain_core.tools import InjectedToolCallId, StructuredTool, tool  # noqa: E402
 from langchain_openai import ChatOpenAI  # noqa: E402
 from langgraph.checkpoint.memory import InMemorySaver  # noqa: E402
 from langgraph.types import Command  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
 
 from hollowtrace.langchain import ContextCallback  # noqa: E402
 
@@ -263,3 +265,27 @@ def test_a_wrapped_function_under_a_langchain_tool_shows_what_the_tool_itself_dr
     assert not report.errors
     steps = {f.where["transition"]["first_changed"] for f in report.findings}
     assert steps == {"stage recorded result"}
+
+
+def test_an_argument_that_the_schema_does_not_know_is_lost() -> None:
+    """LangChain validates the arguments with the schema and drops the others without an error."""
+
+    class Schema(BaseModel):
+        order: int
+
+    recorder = ContextRecorder()
+
+    @recorder.tool
+    def refund(order: int, amount: float | None = None) -> str:
+        return "refunded"
+
+    lossy = StructuredTool.from_function(refund, description="Refund", args_schema=Schema)
+    call = {"name": "refund", "args": {"order": 87, "amount": 50}, "id": "c1", "type": "tool_call"}
+    answer = lossy.invoke(call)
+    history = [AIMessage("", tool_calls=[call]), answer]
+    ContextCallback(recorder).on_chat_model_start(None, [history], run_id=uuid4())
+    report = recorder.check()
+    assert [(f.code, f.where["path"]) for f in report.findings] == [
+        ("missing-argument", "$.amount")
+    ]
+    assert not report.errors

@@ -134,6 +134,8 @@ def _ranges(values: list[str], terminal: Terminal) -> str:
 
 def _transition(where: Mapping[str, Any]) -> str:
     step = where["transition"]
+    if step["last_intact"] == "model call":
+        return "between the model's call and the tool"
     if step["stages_observed"] == 0 and step["last_intact"] == "tool result":
         text = f"between the tool result and {step['first_changed']}"
     else:
@@ -239,9 +241,12 @@ def _clean_line(report: Report, terminal: Terminal) -> str:
     if report.check == "ghostmemory":
         return f"  {sign} Nothing that was deleted came back"
     checked = report.details.get("comparisons", 0)
-    return (
+    line = (
         f"  {sign} Every tool result arrived intact  {terminal.dim(plural(checked, 'comparison'))}"
     )
+    if calls := report.details.get("arguments_compared", 0):
+        line += f"\n  {sign} Every argument reached its tool  {terminal.dim(plural(calls, 'call'))}"
+    return line
 
 
 def _verdict(report: Report, terminal: Terminal) -> str:

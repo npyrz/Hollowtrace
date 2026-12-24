@@ -1,8 +1,9 @@
 """Hollowtrace: find what your AI agent lost, and what it should have forgotten.
 
-Two independent checks share one report format:
+Independent checks share one report format:
 
 * ContextLoss: :class:`ContextRecorder` compares tool results with outgoing model requests.
+* ActionLoss: the same recorder compares a model's arguments with those that a tool received.
 * GhostMemory: :func:`check_memory` deletes a memory and looks for it after a restore, a
   delayed update or a summary.
 """
