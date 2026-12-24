@@ -14,7 +14,14 @@ _HONOR_ON_DELIVERY = (
     "Check every incoming update against the deletion record and ignore updates for deleted "
     "memories, however often they arrive."
 )
-_FIX_REVIVAL = {"backup-restore": _HONOR_AFTER_RESTORE, "delayed-update": _HONOR_ON_DELIVERY}
+_FIX_REVIVAL = {
+    "backup-restore": _HONOR_AFTER_RESTORE,
+    "delayed-update": _HONOR_ON_DELIVERY,
+    "outdated-index": (
+        "Build the index only from data that deletions reach, and drop writes for deleted "
+        "memories that still wait to be indexed."
+    ),
+}
 
 _FIX_PERSISTED = {
     "derived-summary": (
@@ -25,6 +32,11 @@ _FIX_PERSISTED = {
         "Verify with a read that reset removed the data. If the store cannot drop its files, "
         "delete the records explicitly."
     ),
+    "stale-cache": (
+        "Tell every process to drop its cached searches when a memory is deleted, or check "
+        "cached results against the deletion record."
+    ),
+    "outdated-index": "Remove the memory from the search index as part of the deletion.",
 }
 _FIX_DELETE = "Delete the memory from every place that search reads, including caches."
 
@@ -47,6 +59,26 @@ def revived(where: Mapping[str, Any]) -> Finding:
         "The deleted memory came back after its absence was verified",
         _FIX_REVIVAL[where["scenario"]],
         1,
+        where,
+    )
+
+
+def other_user_lost(where: Mapping[str, Any]) -> Finding:
+    return Finding(
+        "other-user-memory-lost",
+        "One user's deletion also removed a memory of another user",
+        "Limit every deletion to its user. If users share a stored copy, remove only the link "
+        "until nobody needs it.",
+        1,
+        where,
+    )
+
+
+def users_not_separate(where: Mapping[str, Any]) -> Problem:
+    return Problem(
+        "users-not-separate",
+        "One user found the memory of another, so their deletions cannot be told apart",
+        "Make for_user() return a store that searches only that user's memories.",
         where,
     )
 

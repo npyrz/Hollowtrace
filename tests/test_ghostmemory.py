@@ -652,7 +652,15 @@ def test_scenario_names_are_checked() -> None:
         check_memory(LeakyStore, scenarios=["nope"])  # type: ignore[list-item]
     with pytest.raises(ValueError, match="at least one"):
         check_memory(LeakyStore, scenarios=[])
-    assert set(SCENARIOS) == {"derived-summary", "backup-restore", "delayed-update", "reset"}
+    assert set(SCENARIOS) == {
+        "derived-summary",
+        "backup-restore",
+        "delayed-update",
+        "reset",
+        "stale-cache",
+        "outdated-index",
+        "shared-deletion",
+    }
 
 
 def test_the_same_scenario_twice_runs_once() -> None:
