@@ -596,6 +596,50 @@ counts and positions, never values. `--show-keys` adds record keys such as order
 kept in memory, and saving one needs `include_raw_values=True`, because it contains your prompts and
 tool results. [What a report reveals](docs/privacy.md) lists the metadata that stays visible.
 
+## FAQ
+
+**Does it cost anything to run?**
+
+Hollowtrace is free and calls no model itself. A check costs something only if your own code asks a real model, or if you
+use `hollowtrace claude`, `codex`, `antigravity` or `opencode`. Those count towards the account of that agent.
+
+**How is it different from tracing or evals?**
+
+A trace shows you what happened, and you have to notice the missing rows yourself. An eval judges the answer, which can
+be right [although data was lost](#why-checking-the-outcome-is-not-enough). Hollowtrace compares what the tool returned
+with what was sent, and fails the test if something is missing. It does not replace either of them.
+
+**Does it work with my agent?**
+
+In Python, yes, if you can reach the tool result and the request. There are ready hooks for the SDKs of OpenAI,
+Anthropic, Gemini, Bedrock and Ollama, and for LangChain. Agents in other languages
+[save two JSON files](docs/your-agent.md#an-agent-in-another-language).
+
+**I drop data on purpose. Will it complain?**
+
+Yes, until you [allow it](docs/integration.md#allow-what-you-drop-on-purpose) with a reason. The report still lists it,
+but the check passes.
+
+**Should I run it in production?**
+
+No. A recorder keeps complete prompts and tool results in memory. Check the same version in CI, or
+[record one conversation](docs/your-agent.md#an-agent-that-is-already-deployed).
+
+**Why does it say "incomplete" instead of clean?**
+
+Something could not be compared, for example because the request was not recorded. Hollowtrace then exits with 2 and does
+not guess. The report names the reason, and the guide lists [the usual ones](docs/integration.md#when-a-run-is-incomplete).
+
+**Why does OpenCode say "Free usage limit reached"?**
+
+Its free models refuse an agent whose other tools are switched off, as this command has it for safety. Waiting does not
+help. Connect a provider and name one of its models with `--model`.
+
+**It says clean, but the answer is still wrong. Why?**
+
+The data arrived, and the model used it badly, or the rows were lost before Hollowtrace could see them, such as inside an
+MCP server. [What it cannot tell you](#what-it-cannot-tell-you) has the other limits.
+
 ## Background
 
 - [Context Is a Pipeline, Not a Window](https://arxiv.org/abs/2610.36114) measured one tool-using
