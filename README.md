@@ -25,16 +25,20 @@ or network.
 
 ## Try it
 
-With Python 3.11 or newer:
+With [uv](https://docs.astral.sh/uv/), there is nothing to install:
 
 ```console
-git clone https://github.com/npyrz/hollowtrace
-cd hollowtrace
-python -m hollowtrace demo
+uvx hollowtrace demo
 ```
 
-On Windows without a `python` command, use `py -3.11 -m hollowtrace demo`. The demo takes about a
-second and uses synthetic data. This is its first half:
+Or with Python 3.11 or newer, best in a [virtual environment](#install):
+
+```console
+python -m pip install hollowtrace
+hollowtrace demo
+```
+
+The demo takes about a second and uses synthetic data. This is its first half:
 
 <!-- generated: demo-contextloss -->
 <img src="docs/images/demo-contextloss.svg" alt="Terminal output: a query returns 100 orders, a limit keeps 40, and Hollowtrace reports that 60 records, including order 87, never reached the model request.">
@@ -46,6 +50,32 @@ The fix is usually one line. Send the whole result, or compute the answer from t
 content = json.dumps(orders[:40])  # before: orders 41 to 100 are gone, and nobody is told
 content = json.dumps(orders)  # after
 ```
+
+## Check your MCP server with your own agent
+
+One command asks your agent a question, and compares what your server returned with what arrived. It needs
+no code, only the agent that is already installed and signed in:
+
+```bash
+hollowtrace claude "How many orders are open?" --mcp shop
+```
+
+`shop` is the name of the server in the settings of the agent.
+
+| Command | What it can see |
+| --- | --- |
+| `hollowtrace claude` | The request to the model |
+| `hollowtrace codex` | What the script of the model received, and whether Codex cut what it printed |
+| `hollowtrace antigravity` | What Antigravity received. It does not show the request to its model |
+| `hollowtrace opencode` | The request to the model. OpenCode's own free models do not work with it |
+
+Your tools really run. Without `--tool NAME`, the model may only use those that the server marks as read-only.
+The commands cannot see rows that get lost inside the server. The guide has the details for
+[Claude Code](docs/integration.md#with-one-command) and
+[the others](docs/integration.md#codex-antigravity-and-opencode).
+
+If you built the agent yourself, [Connect your own agent](docs/your-agent.md) has the steps, in Python or any
+other language.
 
 ## Install
 
@@ -144,22 +174,8 @@ LangChain, async clients, threads, other providers and rules for data that you d
 
 ### With a real model
 
-If you use Claude Code, try it on your own MCP server. This asks your question once, with the login that
-Claude Code already has:
-
-```bash
-hollowtrace claude "How many orders are open?" --mcp shop
-```
-
-It compares what the server returned with what the model received, for example when a result was too large.
-It cannot see rows that get lost inside the server. [The guide](docs/integration.md#with-one-command) says
-which tools Claude may use and what else to know.
-
-There are commands for `codex`, `antigravity` and `opencode` too. Not every agent shows what its model
-received. [This table](docs/integration.md#how-far-each-one-can-see) says what clean means for each.
-
-To find a loss inside the server, record the raw result there. We gave Claude Code a shop tool that
-returns 60 orders, and put a row limit of 20 between the tool and the model:
+This is the run from the top of this page. We gave Claude Code a shop tool that returns 60 orders, and put a row
+limit of 20 between the tool and the model. The raw result was recorded inside the server:
 
 <!-- generated: claude-output -->
 > How many EU orders are there, and how many of them are refunded? Answer in one sentence.
@@ -395,6 +411,9 @@ The [store guide](docs/memory-stores.md) explains each one. There are examples f
 The demo is synthetic. So Hollowtrace also runs against public data, public agent benchmarks and two
 bugs that were reported in public. Each case checks intact input, breaks something, and checks again
 after the correction. A report only counts if it matches the expected findings word for word.
+
+The numbers below are from the first recording. The same cases
+[passed again with 0.4.1](https://github.com/npyrz/hollowtrace/actions/runs/51695107755), on Windows and Linux.
 
 <!-- generated: results-image -->
 <picture>
