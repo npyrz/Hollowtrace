@@ -110,6 +110,7 @@ def _command(
     allowed = ",".join(_prefix(server) + plain(tool) for tool in tools)
     return [
         *(claude, "-p", "--output-format", "json", "--model", model, "--no-session-persistence"),
+        "--no-chrome",  # the browser of the user, which --tools does not cover
         *("--mcp-config", str(config), "--strict-mcp-config", "--allowedTools", allowed),
         # None of its own tools and none of the user's settings, so that nothing else can happen.
         *("--tools", "", "--setting-sources", ""),

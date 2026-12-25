@@ -251,7 +251,7 @@ once, and compares each result that the server returned with what the next model
   subscription or API key. The default model is `haiku`. `--model` changes it.
 - **Your tools really run.** Without `--tool`, Claude may only use the ones that the server marks with
   `readOnlyHint`. The server decides that, so name the tools yourself if you do not trust it. Claude has none
-  of its built-in tools, and your settings and `CLAUDE.md` are not loaded.
+  of its built-in tools and cannot use your browser. Your settings and `CLAUDE.md` are not loaded.
 - **It cannot see what gets lost inside the server.** If a query stops at 20 rows, the server returns 20,
   and 20 arrive. Clean then means that Claude Code passed everything on. To check the server as well,
   record the raw result there, as described [below](#with-your-own-script).
