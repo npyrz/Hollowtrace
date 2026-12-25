@@ -242,7 +242,9 @@ def request(messages):
 messages = [{"role": "user", "content": question}]
 request(messages)
 if "error" in MODE:
-    print(json.dumps({"type": "error", "error": {"message": "Free usage limit reached"}}))
+    kind = "provider.free-limit" if "free" in MODE else "provider.unknown"
+    error = {"type": kind, "message": "Free usage limit reached"}
+    print(json.dumps({"type": "error", "error": error}))
     sys.exit(1)
 [(name, entry)] = settings["mcp"]["servers"].items()
 server = Server(entry["command"])
@@ -397,6 +399,15 @@ def test_an_agent_that_fails_is_incomplete(project: Project) -> None:
     assert "ended with an error" in done.report["errors"][0]["message"]
     assert "Not logged in" in done.stderr or "Free usage limit reached" in done.stderr
     assert "Not logged in" not in json.dumps(done.report)
+
+
+@only("opencode")
+def test_a_refused_free_model_has_its_own_advice(project: Project) -> None:
+    """Its own message only says that a limit is reached, which waiting would not solve."""
+    done = project.ask("json", mode="error free")
+    [error] = done.report["errors"]
+    assert (done.code, "free models" in error["message"]) == (2, True)
+    assert "--model" in error["fix"]
 
 
 @every_agent

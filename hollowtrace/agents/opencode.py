@@ -163,7 +163,15 @@ def ask(
         if problems or code != 0:
             first = problems[0] if problems else None
             message = first.get("message") if isinstance(first, dict) else None
-            raise failed(AGENT, message or errors or output)
+            problem = failed(AGENT, message or errors or output)
+            if isinstance(first, dict) and first.get("type") == "provider.free-limit":
+                raise SetupError(
+                    "OpenCode refused to use one of its free models",
+                    "Its free models refuse an agent whose other tools are off, as this command "
+                    "has it, and say that the limit is reached. Name a model of a provider that "
+                    "you connected with --model.",
+                )
+            raise problem
         parts = [event.get("part") for event in events if event.get("type") == "text"]
         text = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict))
         return _read(folder, plain(server.name), text)
