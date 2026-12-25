@@ -46,14 +46,9 @@ def ask_claude(folder: Path) -> str:
     config = folder / "mcp.json"
     config.write_text(json.dumps({"mcpServers": {"shop": server}}), encoding="utf-8")
     command = [claude, "-p", QUESTION, "--model", "haiku", "--no-session-persistence"]
-    command += ["--mcp-config", str(config), "--strict-mcp-config"]
+    command += ["--mcp-config", str(config), "--strict-mcp-config", "--no-chrome"]
     command += ["--allowedTools", f"{PREFIX}list_orders"]
-    command += [
-        "--tools",
-        "",
-        "--setting-sources",
-        "",
-    ]  # none of its own tools, none of your settings
+    command += ["--tools", "", "--setting-sources", ""]  # none of its own tools, no settings
     save_requests = {
         "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
         "OTEL_LOGS_EXPORTER": "none",  # nothing is sent anywhere, only the files are written

@@ -171,6 +171,7 @@ def test_claude_gets_no_other_tools_and_no_settings(project: Project) -> None:
     assert options[options.index("--tools") + 1] == ""
     assert options[options.index("--setting-sources") + 1] == ""
     assert "--strict-mcp-config" in options
+    assert "--no-chrome" in options
 
 
 @pytest.mark.parametrize(
