@@ -342,7 +342,12 @@ Outside of this check, the model may open the file, in parts.
 
 **OpenCode** cuts the middle out of a large result, by default at about 50 KB. It also has scripts like those of Codex,
 and uses them by default. The command turns them off for this one server, because only then the request shows the
-result. A note in the report says so. We tested this with the real OpenCode and a stand-in for the model.
+result. A note in the report says so.
+
+OpenCode's own **free models do not work** with this command. They refuse an agent whose other tools are switched
+off, and say "Free usage limit reached". Connect a provider and name one of its models with `--model`. The comparison
+itself was tested with two free models and OpenCode's standard agent, in a script of ours: three whole results were
+clean, and one that OpenCode had cut was a loss.
 
 ### What they may do
 

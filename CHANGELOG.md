@@ -3,6 +3,13 @@
 Hollowtrace follows [semantic versioning](https://semver.org). Before 1.0, a minor version can change
 the Python API. The JSON report has its own `schema_version`.
 
+## Unreleased
+
+### Fixed
+
+- `hollowtrace opencode` explains why OpenCode's free models refuse it. Their own message, "Free usage limit reached",
+  sounds as if waiting would help, but they refuse an agent whose other tools are switched off.
+
 ## 0.4.0 (2026-12-24)
 
 ### Added
