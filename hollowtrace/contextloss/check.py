@@ -16,6 +16,7 @@ from hollowtrace.contextloss import messages
 from hollowtrace.contextloss.arguments import Received, compare_arguments
 from hollowtrace.contextloss.decode import Decoded, decode, parse_container
 from hollowtrace.contextloss.diff import Ambiguity, Comparison, Difference, canonical, compare
+from hollowtrace.contextloss.elements import read_elements
 from hollowtrace.contextloss.facts import Outcome, check_history
 from hollowtrace.contextloss.paths import Item, Path, generalize, innermost_key, show
 from hollowtrace.contextloss.policy import Allow, ContextPolicy
@@ -576,13 +577,16 @@ def _read_parts(raw: Any, parts: tuple[str, ...]) -> tuple[Any, Decoded | None]:
     """Recover the value behind the text of a tool message, guided by the raw result."""
     text = parts[0] if len(parts) == 1 else "\n".join(parts)
     if isinstance(raw, dict | list):
-        if len(parts) > 1 and isinstance(raw, list):
-            # Some servers send a list as one text block per element.
-            try:
-                return [json.loads(part) for part in parts], None
-            except (ValueError, RecursionError):
-                pass
         decoded = decode(text)
+        if isinstance(raw, list) and raw:
+            whole = isinstance(decoded.value, list)
+            if whole and decoded.form == "json" and len(parts) == 1 and len(raw) > 1:
+                return decoded.value, decoded
+            sent = read_elements(raw, parts)
+            if sent is not None and (
+                not whole or len(parts) > 1 or canonical(sent) == canonical(raw)
+            ):
+                return sent, None
         return decoded.value, decoded
     if isinstance(raw, str) and text == raw:
         return text, None
