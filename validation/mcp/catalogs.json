@@ -1,0 +1,167 @@
+{
+  "Filesystem": {
+    "required": "list_directory",
+    "tools": [
+      "append_file",
+      "copy_file",
+      "create_directory",
+      "delete_directory",
+      "delete_file",
+      "directory_tree",
+      "edit_file",
+      "get_file_info",
+      "list_allowed_directories",
+      "list_directory",
+      "list_directory_with_sizes",
+      "move_file",
+      "read_file",
+      "read_media_file",
+      "read_multiple_files",
+      "read_text_file",
+      "search_files",
+      "write_file"
+    ]
+  },
+  "Memory": {
+    "required": "create_entities",
+    "tools": [
+      "add_observations",
+      "create_entities",
+      "create_relations",
+      "delete_entities",
+      "delete_observations",
+      "delete_relations",
+      "open_nodes",
+      "read_graph",
+      "search_nodes"
+    ]
+  },
+  "Sequential Thinking": {
+    "required": "sequentialthinking",
+    "tools": [
+      "sequentialthinking"
+    ]
+  },
+  "Everything": {
+    "required": "echo",
+    "tools": [
+      "echo",
+      "get-annotated-message",
+      "get-env",
+      "get-header-params",
+      "get-resource-links",
+      "get-resource-reference",
+      "get-structured-content",
+      "get-sum",
+      "get-tiny-image",
+      "gzip-file-as-resource",
+      "toggle-simulated-logging",
+      "toggle-subscriber-updates",
+      "trigger-list-changed",
+      "trigger-log-messages",
+      "trigger-long-running-operation",
+      "trigger-resource-update"
+    ]
+  },
+  "Playwright": {
+    "required": "browser_click",
+    "tools": [
+      "browser_click",
+      "browser_close",
+      "browser_console_messages",
+      "browser_drag",
+      "browser_drop",
+      "browser_emulate_media",
+      "browser_evaluate",
+      "browser_file_upload",
+      "browser_fill_form",
+      "browser_find",
+      "browser_handle_dialog",
+      "browser_hover",
+      "browser_navigate",
+      "browser_navigate_back",
+      "browser_network_request",
+      "browser_network_requests",
+      "browser_press_key",
+      "browser_resize",
+      "browser_run_code_unsafe",
+      "browser_select_option",
+      "browser_snapshot",
+      "browser_tabs",
+      "browser_take_screenshot",
+      "browser_type",
+      "browser_wait_for"
+    ]
+  },
+  "Chrome DevTools": {
+    "required": "click",
+    "tools": [
+      "click",
+      "close_page",
+      "drag",
+      "emulate",
+      "evaluate_script",
+      "fill",
+      "fill_form",
+      "get_console_message",
+      "get_css_styles",
+      "get_devtools_comments",
+      "get_network_request",
+      "handle_dialog",
+      "hover",
+      "lighthouse_audit",
+      "list_console_messages",
+      "list_network_requests",
+      "list_pages",
+      "navigate_page",
+      "new_page",
+      "open_devtools",
+      "performance_analyze_custom_track",
+      "performance_analyze_insight",
+      "performance_start_trace",
+      "performance_stop_trace",
+      "press_key",
+      "resize_page",
+      "resolve_devtools_comment",
+      "reveal_in_devtools",
+      "screencast_start",
+      "screencast_stop",
+      "select_page",
+      "set_logpoints",
+      "take_heapsnapshot",
+      "take_screenshot",
+      "take_snapshot",
+      "type_text",
+      "upload_file",
+      "wait_for"
+    ]
+  },
+  "Git": {
+    "required": "git_status",
+    "tools": [
+      "git_add",
+      "git_branch",
+      "git_checkout",
+      "git_commit",
+      "git_create_branch",
+      "git_diff",
+      "git_diff_staged",
+      "git_diff_summary",
+      "git_diff_unstaged",
+      "git_log",
+      "git_merge",
+      "git_remote",
+      "git_reset",
+      "git_show",
+      "git_status"
+    ]
+  },
+  "Time": {
+    "required": "get_current_time",
+    "tools": [
+      "convert_time",
+      "get_current_time",
+      "get_time_ago"
+    ]
+  }
+}

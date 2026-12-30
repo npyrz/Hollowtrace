@@ -84,6 +84,9 @@ You should see `list_orders` and a clean result. Try adding `--require-tool refu
 and output. It checks the outer shape of input and output schemas, including `properties`
 and `required`. It does not validate nested schemas or tool results.
 
+See [the open-source server checks](validation/mcp/README.md) for a Playwright example where
+adding `--caps pdf` makes a missing tool available.
+
 For CI, name each tool that must be available. For example, this fails if `list_orders` disappears:
 
 ```console
