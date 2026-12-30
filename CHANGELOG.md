@@ -3,6 +3,13 @@
 Hollowtrace follows [semantic versioning](https://semver.org). Before 1.0, a minor version can change
 the Python API. The JSON report has its own `schema_version`.
 
+## Unreleased
+
+### Added
+
+- `hollowtrace mcp -- python server.py` checks a local MCP server's tool names and basic schema
+  structure without calling tools. Use `--require-tool NAME` to catch missing tools in CI.
+
 ## 0.4.3 (2026-12-30)
 
 ### Fixed
