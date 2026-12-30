@@ -29,7 +29,7 @@ expects, and with 2 otherwise.
 ```json
 {
   "schema_version": 1,
-  "hollowtrace_version": "0.4.3",
+  "hollowtrace_version": "0.5.0",
   "check": "contextloss",
   "target": "check_orders.py:run",
   "status": "violation",
