@@ -19,7 +19,7 @@ from hollowtrace.terminal import printable
 VARIABLE = "GITHUB_STEP_SUMMARY"
 MOST_ROWS = 50  # GitHub drops the whole summary of a step above 1 MiB
 
-_NAMES = {"contextloss": "ContextLoss", "ghostmemory": "GhostMemory"}
+_NAMES = {"contextloss": "ContextLoss", "ghostmemory": "GhostMemory", "mcp": "MCP"}
 
 
 def write_summary(report: Report) -> bool:

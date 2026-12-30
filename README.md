@@ -51,6 +51,28 @@ content = json.dumps(orders[:40])  # before: orders 41 to 100 are gone, and nobo
 content = json.dumps(orders)  # after
 ```
 
+## Check an MCP server without an agent
+
+From a checkout, try the bundled shop server or replace the command after `--` with your own:
+
+```console
+python -m hollowtrace mcp -- python examples/coding_agents/shop_server.py
+```
+
+The check starts a local server over standard input and output, lists its tools across all pages
+and checks their names and the outer shape of their input and output schemas. It never calls a
+tool. Only run a server command you trust. The server starts with your environment and permissions.
+
+For CI, name each tool that must be available. For example, this fails if `list_orders` disappears:
+
+```console
+hollowtrace mcp --json --require-tool list_orders -- python server.py
+```
+
+Repeat `--require-tool` for more tools. Use `--timeout 30` to change the 60-second discovery limit.
+[Reports](docs/reports.md#mcp-tool-discovery) include tool names. To check what reaches a model,
+use one of the agent commands below.
+
 ## Check your MCP server with your own agent
 
 One command asks your agent a question, and compares what your server returned with what arrived. It needs

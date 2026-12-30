@@ -1,10 +1,11 @@
 # Reports
 
-Both checks return the same report. In a terminal it is a short text. With `--json` it is a versioned
+All checks return the same report. In a terminal it is a short text. With `--json` it is a versioned
 JSON document on stdout, while everything else goes to stderr. In Python it is a `Report`.
 
 - [Exit codes](#exit-codes)
 - [JSON format](#json-format)
+- [MCP tool discovery](#mcp-tool-discovery)
 - [ContextLoss findings](#contextloss-findings)
 - [GhostMemory findings](#ghostmemory-findings)
 - [Errors](#errors)
@@ -98,6 +99,24 @@ found their own memory, and `leaked` whether anybody found the memory of someone
 `schema_version` changes when a field is removed or gets a different meaning. New fields and new
 codes can appear without that. The same input gives the same report, apart from the version.
 
+## MCP tool discovery
+
+For `hollowtrace mcp`, `check` is `mcp` and `details.tools` lists the distinct tool names
+after discovery. The report omits command arguments, descriptions and schema contents.
+
+| Code | Meaning |
+| --- | --- |
+| `missing-tool` | A name given with `--require-tool` was absent from the complete list |
+| `duplicate-tool` | Multiple entries share a tool name |
+| `empty-tool-name` | A tool name is blank |
+| `invalid-tool-schema` | The input schema was missing or a schema had the wrong shape |
+
+Input and optional output schemas must have type `object`. If present, `properties` must be
+an object and `required` must list unique strings. Nested schemas are not validated.
+
+A failed handshake, unreadable list or timeout makes the check incomplete. An empty list is
+incomplete unless you named required tools, in which case their absence is a violation.
+
 ## ContextLoss findings
 
 | Code | Meaning |
@@ -137,6 +156,7 @@ Any of these makes the run `incomplete`.
 
 | Code | Meaning |
 | --- | --- |
+| `no-tools` | The MCP server listed no tools and the command specified no required tools |
 | `invalid-input`, `invalid-policy`, `invalid-target`, `invalid-trace` | The command, the policy, the function or the trace file cannot be used. For commands that start a coding agent, `invalid-target` also means that the agent or the MCP server did not start, failed or took too long, or that the agent did not write down what the check needs |
 | `target-error` | Your function raised an error. `--debug` prints the traceback |
 | `nothing-compared` | No tool result was compared with a request |

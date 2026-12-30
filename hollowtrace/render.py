@@ -9,7 +9,7 @@ from typing import Any
 from hollowtrace.report import Finding, Instance, Note, Problem, Report, Suppressed, plural
 from hollowtrace.terminal import Terminal, printable
 
-_TITLES = {"contextloss": "ContextLoss", "ghostmemory": "GhostMemory"}
+_TITLES = {"contextloss": "ContextLoss", "ghostmemory": "GhostMemory", "mcp": "MCP"}
 _KEPT = {"reset": "everything was erased", "separate-users": "nobody found another user's memory"}
 _POSITION = re.compile(r"\[(\d+)\]")
 
@@ -18,7 +18,19 @@ def render(report: Report, terminal: Terminal, *, show_keys: bool = False) -> st
     """The complete terminal output for one report."""
     title = _TITLES.get(report.check, report.check)
     blocks = [f"{terminal.bold(title)}  {terminal.dim(printable(report.target))}"]
-    if report.check == "ghostmemory":
+    if report.check == "mcp":
+        for item in report.findings:
+            blocks.append(
+                f"  {terminal.red(terminal.sign('bad'))} {printable(item.message)}  "
+                f"{terminal.dim(item.code)}\n"
+                + terminal.labelled("where", _place(item.where))
+                + "\n"
+                + terminal.labelled("fix", item.fix)
+            )
+        blocks += [problem(error, terminal) for error in report.errors]
+        if tools := report.details.get("tools"):
+            blocks.append(terminal.labelled("tools", ", ".join(tools)))
+    elif report.check == "ghostmemory":
         blocks += _scenarios(report, terminal)
     else:
         blocks += [finding(item, terminal, show_keys=show_keys) for item in report.findings]
@@ -271,6 +283,8 @@ def _clean_line(report: Report, terminal: Terminal) -> str:
         if "separate-users" in names:
             lines.append("No user found the memory of another user")
         return "\n".join(f"  {sign} {line}" for line in lines)
+    if report.check == "mcp":
+        return f"  {sign} Tool definitions checked without calling any tools"
     checked = {
         "Every tool result arrived intact": ("comparisons", "comparison"),
         "Every argument reached its tool": ("arguments_compared", "call"),

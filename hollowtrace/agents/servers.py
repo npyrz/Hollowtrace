@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import threading
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -142,15 +143,28 @@ def allowed_tools(tools: Sequence[Tool], chosen: Sequence[str], who: str) -> lis
 
 def list_tools(server: Server, timeout: float = 60) -> list[Tool]:
     """Start the server once, ask for its tools and stop it."""
+    entries = discover(server, timeout)
+    return [Tool(t["name"], table(t, "annotations").get("readOnlyHint") is True) for t in entries]
+
+
+def discover(
+    server: Server, timeout: float, *, inspect_catalog: bool = False
+) -> list[dict[str, Any]]:
+    """Return all tool definitions without invoking any tool."""
     failed = SetupError(
         f"The MCP server {server.name} did not start or did not list its tools",
         "Run its command by itself. It should wait for input, and print only MCP messages.",
     )
     try:
-        process = start(server.spec(), start_new_session=True)
-    except OSError:
+        process = start(
+            server.spec(),
+            start_new_session=True,
+            stderr=subprocess.DEVNULL if inspect_catalog else None,
+        )
+    except (OSError, ValueError):
         raise failed from None
     late = threading.Timer(timeout, kill, (process,), {"group": True})
+    deadline = time.monotonic() + timeout
     late.start()
     try:
         hello = {
@@ -158,24 +172,46 @@ def list_tools(server: Server, timeout: float = 60) -> list[Tool]:
             "capabilities": {},
             "clientInfo": {"name": "hollowtrace", "version": __version__},
         }
-        _ask(process, 1, "initialize", hello)
+        initialized = _ask(process, 1, "initialize", hello)
         _send(process, {"jsonrpc": "2.0", "method": "notifications/initialized"})
-        tools: list[Tool] = []
+        if inspect_catalog and not isinstance(
+            table(initialized, "capabilities").get("tools"), dict
+        ):
+            raise SetupError(
+                "The server did not advertise tools.",
+                "Use a tool server that declares tools in its initialize response.",
+            )
+        tools: list[dict[str, Any]] = []
+        seen: set[str] = set()
         page: dict[str, Any] = {}
         number = 2
         while True:
             answer = _ask(process, number, "tools/list", page)
+            if not isinstance(answer["tools"], list):
+                raise failed
             for tool in answer["tools"]:
-                hints = tool.get("annotations") or {}
-                tools.append(Tool(tool["name"], hints.get("readOnlyHint") is True))
-            if not (cursor := answer.get("nextCursor")):
+                if not isinstance(tool, dict) or not isinstance(tool.get("name"), str):
+                    raise failed
+                tools.append(tool)
+            cursor = answer.get("nextCursor")
+            if cursor is None:
                 return tools
+            if not isinstance(cursor, str) or cursor in seen:
+                raise failed
+            seen.add(cursor)
             page, number = {"cursor": cursor}, number + 1
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        if inspect_catalog and time.monotonic() >= deadline:
+            raise SetupError(
+                f"MCP discovery exceeded {timeout} seconds.",
+                "Check server startup and tool listing, or increase --timeout.",
+            ) from None
         raise failed from None
     finally:
         late.cancel()
         stop(process, group=True)
+        if process.stdout is not None:
+            process.stdout.close()
 
 
 def _send(process: subprocess.Popen[bytes], message: dict[str, Any]) -> None:
@@ -193,5 +229,11 @@ def _ask(process: subprocess.Popen[bytes], number: int, method: str, params: Any
         message = json.loads(line)
         if message.get("id") == number and "method" not in message:
             result = message["result"]
-            return result if isinstance(result, dict) else {}
+            if (
+                message.get("jsonrpc") != "2.0"
+                or "error" in message
+                or not isinstance(result, dict)
+            ):
+                raise ValueError("invalid MCP response")
+            return result
     raise ValueError("the server ended")

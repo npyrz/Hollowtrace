@@ -33,6 +33,7 @@ from hollowtrace.contextloss import (
 )
 from hollowtrace.contextloss.requests import read_request
 from hollowtrace.ghostmemory import DEFAULT_SCENARIOS, SCENARIOS, check_memory
+from hollowtrace.mcp import check_server
 from hollowtrace.render import render
 from hollowtrace.report import EXIT_INCOMPLETE, Problem, Report
 from hollowtrace.targets import TargetError, call_target, describe_error, load_target, split_target
@@ -69,7 +70,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
 def _split_command(arguments: Sequence[str]) -> tuple[list[str], list[str]]:
     """Take off the command of an MCP server, which may have options that look like ours."""
     given = [*arguments]
-    if not given or given[0] not in AGENTS or "--" not in given:
+    if not given or given[0] not in (*AGENTS, "mcp") or "--" not in given:
         return given, []
     end = given.index("--")
     return given[:end], given[end + 1 :]
@@ -86,6 +87,26 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", title="commands")
     _add_demo(commands)
     _add_contextloss(commands)
+    mcp = commands.add_parser(
+        "mcp",
+        help="check an MCP server's tool list without calling tools",
+        usage="%(prog)s [options] -- COMMAND ...",
+        description="Inspect a trusted stdio server without calling tools or using an agent.",
+        epilog=f"example: hollowtrace mcp --require-tool search -- python server.py\n{_EXIT_CODES}",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    mcp.add_argument(
+        "--require-tool",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="fail if this tool is missing (repeatable)",
+    )
+    mcp.add_argument(
+        "--timeout", type=int, default=60, help="discovery limit in seconds (default 60)"
+    )
+    _add_output(mcp)
+    mcp.set_defaults(run=_run_mcp)
     for name, agent in AGENTS.items():
         _add_agent(commands, name, agent)
     _add_ghostmemory(commands)
@@ -326,6 +347,28 @@ def _run_contextloss(options: argparse.Namespace) -> int:
         _debug(options, error.cause)
         return _refuse(options, "contextloss", target, "invalid-target", f"Cannot run it: {error}")
     return _finish(options, report)
+
+
+def _run_mcp(options: argparse.Namespace) -> int:
+    command = options.server_command
+    if not command or not command[0]:
+        return _refuse(
+            options,
+            "mcp",
+            "stdio",
+            "invalid-input",
+            "Give the server command after --, as in -- python server.py",
+        )
+    if not 1 <= options.timeout <= 86400 or not all(options.require_tool):
+        return _refuse(
+            options,
+            "mcp",
+            "stdio",
+            "invalid-input",
+            "Use a timeout of 1 to 86400 seconds and nonempty tool names.",
+        )
+    server = Server("stdio", command[0], tuple(command[1:]))
+    return _finish(options, check_server(server, options.require_tool, options.timeout))
 
 
 def _run_agent(options: argparse.Namespace) -> int:
