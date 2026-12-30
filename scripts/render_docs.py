@@ -28,6 +28,7 @@ IMAGES = "docs/images"
 RESULTS = ROOT / "validation" / "results" / "results.json"
 CLAUDE = ROOT / "examples" / "claude_code"
 GIF = ROOT / IMAGES / "claude-run.gif"
+MCP_GIF = ROOT / IMAGES / "mcp-check.gif"
 
 
 # Running the tool ------------------------------------------------------------------------------
@@ -89,6 +90,20 @@ def story() -> list[str]:
         output,
         "\x1b[32mThe right answer: 60 orders, 8 of them refunded.\x1b[0m",
     ]
+
+
+def mcp_story() -> list[str]:
+    """Run the same check before and after restoring the example tool's registered name."""
+    source = (ROOT / "examples/coding_agents/shop_server.py").read_text(encoding="utf-8")
+    args = ["mcp", "--require-tool", "list_orders", "--"]
+    command = " ".join(["uvx", "hollowtrace", *args, "python", "server.py"])
+    with outside() as folder:
+        server = folder / "server.py"
+        server.write_text(source.replace('"list_orders"', '"list_order"', 1), encoding="utf-8")
+        failed = hollowtrace(*args, sys.executable, server.name, cwd=folder, expect=1, color=True)
+        server.write_text(source, encoding="utf-8")
+        passed = hollowtrace(*args, sys.executable, server.name, cwd=folder, color=True)
+    return [command, failed.strip(), passed.strip()]
 
 
 def fingerprint(parts: Sequence[str]) -> bytes:
@@ -525,12 +540,17 @@ def main() -> int:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(wanted[path], encoding="utf-8", newline="\n")
             print(f"wrote {name}")
-    old_gif = not GIF.exists() or fingerprint(story()) not in GIF.read_bytes()
-    if old_gif:
-        print(f"out of date: {IMAGES}/{GIF.name}. Run python scripts/render_gif.py")
-    if not stale and not old_gif:
-        print(f"   {len(wanted) + 1} files are up to date")
-    return int(check and (bool(stale) or old_gif))
+    recordings = [(GIF, story()), (MCP_GIF, mcp_story())]
+    outdated = [
+        path
+        for path, parts in recordings
+        if not path.exists() or fingerprint(parts) not in path.read_bytes()
+    ]
+    for path in outdated:
+        print(f"out of date: {IMAGES}/{path.name}. Run python scripts/render_gif.py")
+    if not stale and not outdated:
+        print(f"   {len(wanted) + len(recordings)} files are up to date")
+    return int(check and bool(stale or outdated))
 
 
 if __name__ == "__main__":

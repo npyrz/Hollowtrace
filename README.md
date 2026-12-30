@@ -2,14 +2,34 @@
 
 # Hollowtrace
 
-**Your tool returned 100 orders. The model saw 40. Nothing raised an error.**
+**Check your MCP server before an agent tries to use it.**
 
-<img src="docs/images/claude-run.gif" alt="A terminal recording. A shop tool returns 60 orders, but a row limit lets only 20 through. Claude answers that there are 20 orders. Hollowtrace then reports that 40 of 60 records never reached the model request.">
+Hollowtrace finds missing tools, dropped records, changed arguments and deleted memories that
+come back. Start with a local MCP server you trust. Replace `python server.py` with the command
+that starts it.
 
-This is a [recorded run](#with-a-real-model) with the real Claude Code.
+```console
+uvx hollowtrace mcp -- python server.py
+```
 
-Hollowtrace is a Python test tool for people who maintain AI agents. It finds three failures
-that stay silent:
+Hollowtrace lists the tools and checks their names and schemas without calling them. The server
+runs with your permissions. You need no model or API key for the check itself.
+
+<img src="docs/images/mcp-check.gif" alt="Hollowtrace expects list_orders but the server advertises list_order. Restoring the missing s in the server registration makes the same check pass.">
+
+**Catch a rename in CI.** Require the exact name your agent uses. A missing tool exits with
+code 1. If the check cannot finish, it exits with code 2.
+
+```console
+uvx hollowtrace mcp --require-tool list_orders -- python server.py
+```
+
+[Try the example server](#check-an-mcp-server-without-an-agent) · [Run the standalone demo](#try-it) · [Install with pip](#install)
+
+## What happens after a tool runs?
+
+Your tool returned 100 orders. The model saw 40. Nothing raised an error.
+Hollowtrace can also test what happens inside your agent:
 
 - **ContextLoss** compares every tool result with the model request that follows it. It names each
   record and field that your own code dropped, changed or cut off in between. It also checks that the
@@ -20,7 +40,7 @@ that stay silent:
   backup is restored, a delayed update arrives or a summary was made from it. It also checks that
   [no user finds the memory of another](docs/memory-stores.md#leaks-between-users).
 
-They run in your tests and in CI. The core has no dependencies and needs no account, API key, model
+These checks run in your tests and in CI. The core has no dependencies and needs no account, API key, model
 or network.
 
 ## Try it
@@ -53,15 +73,16 @@ content = json.dumps(orders)  # after
 
 ## Check an MCP server without an agent
 
-From a checkout, try the bundled shop server or replace the command after `--` with your own:
+From the repository root, try the bundled shop server with Python 3.11 or newer:
 
 ```console
 python -m hollowtrace mcp -- python examples/coding_agents/shop_server.py
 ```
 
-The check starts a local server over standard input and output, lists its tools across all pages
-and checks their names and the outer shape of their input and output schemas. It never calls a
-tool. Only run a server command you trust. The server starts with your environment and permissions.
+You should see `list_orders` and a clean result. Try adding `--require-tool refund` before
+`--` to see a missing tool. The check reads every page of the tool list over standard input
+and output. It checks the outer shape of input and output schemas, including `properties`
+and `required`. It does not validate nested schemas or tool results.
 
 For CI, name each tool that must be available. For example, this fails if `list_orders` disappears:
 
@@ -196,7 +217,9 @@ LangChain, async clients, threads, other providers and rules for data that you d
 
 ### With a real model
 
-This is the run from the top of this page. We gave Claude Code a shop tool that returns 60 orders, and put a row
+<img src="docs/images/claude-run.gif" alt="A terminal recording. A shop tool returns 60 orders, but a row limit lets only 20 through. Claude answers that there are 20 orders. Hollowtrace then reports that 40 of 60 records never reached the model request.">
+
+We gave Claude Code a shop tool that returns 60 orders, and put a row
 limit of 20 between the tool and the model. The raw result was recorded inside the server:
 
 <!-- generated: claude-output -->
