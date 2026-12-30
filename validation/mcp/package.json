@@ -1,0 +1,12 @@
+{
+  "name": "hollowtrace-mcp-validation",
+  "private": true,
+  "dependencies": {
+    "@modelcontextprotocol/server-everything": "2.5.1",
+    "@modelcontextprotocol/server-filesystem": "2.6.0",
+    "@modelcontextprotocol/server-memory": "2.2.4",
+    "@modelcontextprotocol/server-sequential-thinking": "2.2.2",
+    "@playwright/mcp": "0.0.88",
+    "chrome-devtools-mcp": "1.17.0"
+  }
+}

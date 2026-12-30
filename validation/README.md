@@ -6,6 +6,8 @@ else?
 
 The latest recorded results are in [`results/RESULTS.md`](results/RESULTS.md).
 
+For local server discovery, see the separate [MCP compatibility checks](mcp/README.md).
+
 ## Run them yourself
 
 You need a virtual environment with Python 3.11 or newer, network access for the first step and about 1 GB of disk space.
